@@ -1,0 +1,3276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Our Sanctuary — Private Space for Two</title>
+
+  <!-- Characterful Serif + Clean Sans (No Inter / No Roboto) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..600;1,9..40,400..600&family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Lora:ital,wght@0,400..600;1,400..600&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Chess.js for legal chess moves & game rules -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+
+  <!-- PeerJS for direct WebRTC peer-to-peer connection (no backend/API keys needed) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+  <style>
+    :root {
+      --bg-primary: #FAF6F0;
+      --bg-secondary: #F2ECE3;
+      --bg-elevated: #FFFFFF;
+      --text-primary: #231D1A;
+      --text-secondary: #6A5F58;
+      --text-muted: #9A8F86;
+      --border-color: #E5DDD2;
+      --accent: #C85A32;
+      --accent-soft: rgba(200, 90, 50, 0.12);
+      --font-serif: 'Fraunces', 'Newsreader', Georgia, serif;
+      --font-sans: 'Plus Jakarta Sans', 'DM Sans', sans-serif;
+    }
+
+    html.dark {
+      --bg-primary: #1C1715;
+      --bg-secondary: #251F1C;
+      --bg-elevated: #2C2522;
+      --text-primary: #F5EFE8;
+      --text-secondary: #B3A89F;
+      --text-muted: #7A7068;
+      --border-color: #362E2A;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      transition: background-color 0.2s ease, color 0.2s ease;
+      overflow-x: hidden;
+    }
+
+    .font-serif-heading {
+      font-family: var(--font-serif);
+    }
+
+    .surface-primary { background-color: var(--bg-primary); }
+    .surface-secondary { background-color: var(--bg-secondary); }
+    .surface-elevated { background-color: var(--bg-elevated); }
+    .border-subtle { border-color: var(--border-color); }
+    .text-main { color: var(--text-primary); }
+    .text-sub { color: var(--text-secondary); }
+    .text-faint { color: var(--text-muted); }
+
+    .bg-pattern-dots {
+      background-image: radial-gradient(var(--border-color) 1.1px, transparent 1.1px);
+      background-size: 18px 18px;
+    }
+    .bg-pattern-grid {
+      background-image: linear-gradient(to right, var(--border-color) 1px, transparent 1px),
+                        linear-gradient(to bottom, var(--border-color) 1px, transparent 1px);
+      background-size: 22px 22px;
+    }
+    .bg-pattern-diagonal {
+      background-image: repeating-linear-gradient(45deg, transparent, transparent 12px, var(--border-color) 12px, var(--border-color) 13px);
+    }
+
+    @keyframes softPulse {
+      0% { transform: scale(0.85); opacity: 0; }
+      35% { transform: scale(1.06); opacity: 1; }
+      75% { transform: scale(0.98); opacity: 0.95; }
+      100% { transform: scale(1.15); opacity: 0; }
+    }
+    .animate-soft-pulse {
+      animation: softPulse 2.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes gentleFade {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-gentle-fade {
+      animation: gentleFade 0.18s ease-out forwards;
+    }
+
+    .board-light { background-color: #EFE8DD; }
+    .board-dark { background-color: #C4B39F; }
+    html.dark .board-light { background-color: #3E3631; }
+    html.dark .board-dark { background-color: #29231F; }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo } = React;
+
+    // =========================================================================
+    // CRISP INLINE SVG ICONS (No UI emojis)
+    // =========================================================================
+    const SvgIcon = ({ name, size = 18, className = "" }) => {
+      const paths = {
+        chat: <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />,
+        today: <><rect x="3" y="4" width="18" height="17" rx="2" /><circle cx="8.5" cy="10" r="1.5" /><path d="m21 16-5-5L5 21" /></>,
+        games: <><path d="M12 3a2.5 2.5 0 0 0-2.5 2.5c0 .9.5 1.7 1.2 2.2L9.5 13h5l-1.2-5.3c.7-.5 1.2-1.3 1.2-2.2A2.5 2.5 0 0 0 12 3z" /><path d="M7 16h10l1 4H6l1-4z" /><path d="M5 20h14" /></>,
+        songs: <><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></>,
+        gallery: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /></>,
+        streak: <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />,
+        settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></>,
+        heart: <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />,
+        send: <><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></>,
+        camera: <><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></>,
+        mic: <><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" y1="19" x2="12" y2="23" /><line x1="8" y1="23" x2="16" y2="23" /></>,
+        sticker: <><circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><line x1="9" y1="9" x2="9.01" y2="9" /><line x1="15" y1="9" x2="15.01" y2="9" /></>,
+        reply: <><polyline points="9 17 4 12 9 7" /><path d="M20 18v-2a4 4 0 0 0-4-4H4" /></>,
+        trash: <><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></>,
+        play: <polygon points="6 4 20 12 6 20 6 4" />,
+        pause: <><rect x="6" y="4" width="4" height="16" /><rect x="14" y="4" width="4" height="16" /></>,
+        x: <><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></>,
+        flip: <><polyline points="17 1 21 5 17 9" /><path d="M3 11V9a4 4 0 0 1 4-4h14" /><polyline points="7 23 3 19 7 15" /><path d="M21 13v2a4 4 0 0 1-4 4H3" /></>,
+        download: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></>,
+        copy: <><rect x="9" y="9" width="13" height="13" rx="2" ry="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></>,
+        users: <><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></>,
+        eyeOff: <><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></>,
+        sparkles: <><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" /></>
+      };
+
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={className}
+        >
+          {paths[name] || null}
+        </svg>
+      );
+    };
+
+    // =========================================================================
+    // CONSTANTS & PRESETS
+    // =========================================================================
+    const ACCENT_PRESETS = [
+      { name: 'Terracotta', hex: '#C85A32' },
+      { name: 'Burnt Sienna', hex: '#A9442A' },
+      { name: 'Warm Amber', hex: '#B46E28' },
+      { name: 'Moss Sage', hex: '#5D7354' },
+      { name: 'Pressed Rose', hex: '#B25E6B' },
+      { name: 'Dusk Berry', hex: '#7D5468' },
+      { name: 'Slate Harbor', hex: '#4F6978' },
+      { name: 'Roasted Umber', hex: '#684D3E' }
+    ];
+
+    const FONT_PAIRINGS = [
+      { id: 'fraunces', label: 'Fraunces & Plus Jakarta', serif: "'Fraunces', Georgia, serif", sans: "'Plus Jakarta Sans', sans-serif" },
+      { id: 'newsreader', label: 'Newsreader & DM Sans', serif: "'Newsreader', Georgia, serif", sans: "'DM Sans', sans-serif" },
+      { id: 'lora', label: 'Lora & Plus Jakarta', serif: "'Lora', Georgia, serif", sans: "'Plus Jakarta Sans', sans-serif" }
+    ];
+
+    const BUILTIN_STICKERS = [
+      { id: 's-tea', label: 'Warm Tea', tags: ['morning', 'cozy', 'tea'], svg: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="18" fill="#F2ECE3"/><path d="M26 44h38v22a15 15 0 0 1-15 15H41a15 15 0 0 1-15-15V44z" fill="#C85A32"/><path d="M64 49h7a6 6 0 0 1 0 12h-7" fill="none" stroke="#C85A32" stroke-width="5"/><path d="M38 32c0-5 4-5 4-10M50 32c0-5 4-5 4-10" stroke="#7A7068" stroke-width="3" stroke-linecap="round" fill="none"/></svg>` },
+      { id: 's-heart', label: 'Soft Heart', tags: ['love', 'heart', 'miss'], svg: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="18" fill="#F2ECE3"/><path d="M50 75S22 57 22 38a15 15 0 0 1 28-7 15 15 0 0 1 28 7c0 19-28 37-28 37z" fill="#C85A32"/></svg>` },
+      { id: 's-moon', label: 'Goodnight Moon', tags: ['night', 'sleep', 'moon'], svg: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="18" fill="#251F1C"/><path d="M58 25a25 25 0 1 0 19 41 21 21 0 1 1-19-41z" fill="#E8C598"/><circle cx="73" cy="31" r="2.5" fill="#F5EFE8"/></svg>` },
+      { id: 's-sprout', label: 'Little Sprout', tags: ['grow', 'nature', 'green'], svg: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="18" fill="#F2ECE3"/><path d="M50 78V45" stroke="#5D7354" stroke-width="4" stroke-linecap="round"/><path d="M50 56c-12 0-20-7-20-16 11 0 20 6 20 16z" fill="#5D7354"/><path d="M50 48c12 0 20-7 20-16-11 0-20 6-20 16z" fill="#7A9470"/></svg>` },
+      { id: 's-note', label: 'Love Note', tags: ['note', 'letter', 'hi'], svg: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="18" fill="#F2ECE3"/><rect x="22" y="30" width="56" height="40" rx="5" fill="#FFFFFF" stroke="#C85A32" stroke-width="3"/><path d="m24 33 26 19 26-19" fill="none" stroke="#C85A32" stroke-width="3" stroke-linecap="round"/></svg>` },
+      { id: 's-sun', label: 'Morning Sun', tags: ['sun', 'morning', 'day'], svg: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="18" fill="#F2ECE3"/><circle cx="50" cy="50" r="18" fill="#C85A32"/><path d="M50 18v8M50 74v8M18 50h8M74 50h8M27 27l6 6M67 67l6 6M73 27l-6 6M33 67l-6 6" stroke="#C85A32" stroke-width="3.5" stroke-linecap="round"/></svg>` }
+    ];
+
+    const BUILTIN_GIFS = [
+      { id: 'g-rain', label: 'Rainy Window', tags: ['rain', 'cozy', 'calm'], bg: '#4F6978', caption: 'Listening to the rain' },
+      { id: 'g-way', label: 'On My Way', tags: ['travel', 'soon', 'coming'], bg: '#C85A32', caption: 'Heading your way' },
+      { id: 'g-nap', label: 'Sleepy', tags: ['tired', 'sleep', 'night'], bg: '#684D3E', caption: 'Eyes getting heavy' },
+      { id: 'g-hug', label: 'Warm Hug', tags: ['hug', 'love', 'care'], bg: '#5D7354', caption: 'Sending a big squeeze' }
+    ];
+
+    const DEFAULT_SETTINGS = {
+      accent: '#C85A32',
+      theme: 'light', // light | dark | auto
+      chatBg: 'solid', // solid | dots | grid | diagonal | custom
+      customBgImage: '',
+      bubbleStyle: 'soft', // soft | sharp | outline
+      fontSize: 'base', // sm | base | lg
+      fontPairing: 'fraunces',
+      notifications: true,
+      sounds: true,
+      reminderTime: '20:30',
+      customStickers: [],
+      customGifs: [],
+      recentIds: [],
+      favoriteIds: []
+    };
+
+    const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+    // =========================================================================
+    // HELPERS: DATE, TIME, STORAGE, COMPRESSION, SPOTIFY
+    // =========================================================================
+    const getDayKey = (ts = Date.now()) => {
+      const d = new Date(ts);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+
+    const formatDayLabel = (dayKey) => {
+      const today = getDayKey();
+      const yesterday = getDayKey(Date.now() - 86400000);
+      if (dayKey === today) return 'Today';
+      if (dayKey === yesterday) return 'Yesterday';
+      const [y, m, d] = dayKey.split('-');
+      return new Date(Number(y), Number(m) - 1, Number(d)).toLocaleDateString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric'
+      });
+    };
+
+    const formatTime = (ts) =>
+      new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const daysLeft30 = (ts) =>
+      Math.max(0, Math.ceil((THIRTY_DAYS_MS - (Date.now() - ts)) / 86400000));
+
+    const compressImage = (file, maxDim = 860, quality = 0.72) => {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+            }
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    };
+
+    const parseSpotifyLink = (text) => {
+      const match = text.match(/https?:\/\/open\.spotify\.com\/(track|album|playlist|episode)\/([a-zA-Z0-9]+)/);
+      if (!match) return null;
+      return { kind: match[1], id: match[2], url: match[0] };
+    };
+
+    const playGentleTone = (enabled = true, freq = 520) => {
+      if (!enabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        gain.gain.setValueAtTime(0.04, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.3);
+      } catch (e) {}
+    };
+
+    const createInitialRoomState = (code, appName, myName, partnerName, pin = '') => {
+      const freshChess = new window.Chess();
+      return {
+        code,
+        pin: pin.trim(),
+        appName: appName.trim() || 'Our Little Room',
+        createdAt: Date.now(),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        user1: {
+          name: myName.trim() || 'Me',
+          status: 'Here in our quiet room',
+          avatar: '',
+          settings: { ...DEFAULT_SETTINGS }
+        },
+        user2: {
+          name: partnerName.trim() || 'Partner',
+          status: 'Waiting for you',
+          avatar: '',
+          settings: { ...DEFAULT_SETTINGS }
+        },
+        messages: [
+          {
+            id: `m-${Date.now()}`,
+            senderId: 'user2',
+            type: 'text',
+            text: `Welcome to ${appName.trim() || 'Our Little Room'}. Just the two of us here.`,
+            createdAt: Date.now() - 45000,
+            reactions: {}
+          }
+        ],
+        potd: {}, // { [dayKey]: { user1?: {imageData, caption, createdAt, reactions}, user2?: ... } }
+        toyCounts: { user1: 0, user2: 0 },
+        chess: {
+          fen: freshChess.fen(),
+          pgn: '',
+          history: [],
+          capturedByWhite: [],
+          capturedByBlack: [],
+          turn: 'user1', // user1 = White, user2 = Black
+          status: 'active', // active | checkmate | stalemate | draw | resigned
+          winner: null,
+          lastMove: null,
+          drawOfferBy: null,
+          takebackRequestBy: null
+        },
+        chessScore: { user1: 0, user2: 0, draws: 0 },
+        finishedGames: []
+      };
+    };
+
+    // =========================================================================
+    // MAIN APP COMPONENT
+    // =========================================================================
+    function App() {
+      const [roomCode, setRoomCode] = useState(() => localStorage.getItem('sanctuary_active_code') || '');
+      const [activeUserId, setActiveUserId] = useState(() => localStorage.getItem('sanctuary_active_role') || 'user1');
+      const [roomState, setRoomState] = useState(() => {
+        const savedCode = localStorage.getItem('sanctuary_active_code');
+        if (!savedCode) return null;
+        try {
+          const raw = localStorage.getItem(`sanctuary_room_${savedCode}`);
+          return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+          return null;
+        }
+      });
+
+      // Onboarding & Pairing UI
+      const [authTab, setAuthTab] = useState('create'); // create | join
+      const [appNameInput, setAppNameInput] = useState('Our Little Room');
+      const [myNameInput, setMyNameInput] = useState('');
+      const [partnerNameInput, setPartnerNameInput] = useState('');
+      const [pinInput, setPinInput] = useState('');
+      const [joinCodeInput, setJoinCodeInput] = useState('');
+      const [joinPinInput, setJoinPinInput] = useState('');
+      const [joinRoleInput, setJoinRoleInput] = useState('user2');
+
+      // PeerJS Connection State
+      const [peerStatus, setPeerStatus] = useState('standalone'); // standalone | hosting | connecting | connected | offline
+      const peerRef = useRef(null);
+      const connRef = useRef(null);
+      const roomStateRef = useRef(roomState);
+      roomStateRef.current = roomState;
+
+      // App Navigation & Transient UI
+      const [activeTab, setActiveTab] = useState('chat'); // chat | today | games | songs | gallery | streak | settings
+      const [toast, setToast] = useState(null);
+      const [pulseBanner, setPulseBanner] = useState(null);
+      const [showRecap, setShowRecap] = useState(false);
+      const [recapIndex, setRecapIndex] = useState(0);
+
+      // Chat State
+      const [draftText, setDraftText] = useState('');
+      const [replyTarget, setReplyTarget] = useState(null);
+      const [showMediaPicker, setShowMediaPicker] = useState(false);
+      const [pickerTab, setPickerTab] = useState('stickers'); // stickers | gifs
+      const [pickerQuery, setPickerQuery] = useState('');
+      const [pendingPhoto, setPendingPhoto] = useState(null); // { dataUrl, mode: 'keep' | 'once' }
+      const [viewingOnceMsg, setViewingOnceMsg] = useState(null);
+
+      // Thinking of You State
+      const [showToyPresets, setShowToyPresets] = useState(false);
+      const [customToyText, setCustomToyText] = useState('');
+      const longPressTimerRef = useRef(null);
+
+      // Voice Recorder State
+      const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+      const [voiceSeconds, setVoiceSeconds] = useState(0);
+      const [voicePreview, setVoicePreview] = useState(null); // { audioUrl, duration }
+      const mediaRecorderRef = useRef(null);
+      const chunksRef = useRef([]);
+      const voiceTimerRef = useRef(null);
+
+      const chatBottomRef = useRef(null);
+      const lastToyIdRef = useRef(null);
+
+      const notify = (msg) => {
+        setToast(msg);
+        setTimeout(() => setToast(null), 3000);
+      };
+
+      // Persist roomState to localStorage whenever it changes
+      const commitRoomState = (updater, broadcast = true) => {
+        setRoomState((prev) => {
+          const next = typeof updater === 'function' ? updater(prev) : updater;
+          if (!next) return null;
+          try {
+            localStorage.setItem(`sanctuary_room_${next.code}`, JSON.stringify(next));
+          } catch (e) {
+            notify('Storage full — older photos may need clearing.');
+          }
+          if (broadcast && connRef.current && connRef.current.open) {
+            connRef.current.send({ type: 'SYNC_STATE', payload: next });
+          }
+          return next;
+        });
+      };
+
+      // =======================================================================
+      // DIRECT PEER-TO-PEER (PEERJS / WEBRTC) SYNC WITHOUT API KEYS
+      // =======================================================================
+      useEffect(() => {
+        if (!roomCode || !roomState) return;
+        if (typeof window.Peer === 'undefined') {
+          setPeerStatus('standalone');
+          return;
+        }
+
+        // Cleanup existing peer
+        if (peerRef.current) {
+          peerRef.current.destroy();
+          peerRef.current = null;
+        }
+
+        const hostPeerId = `sanctuary-room-${roomCode.toLowerCase()}`;
+        const isHost = activeUserId === 'user1';
+        const peer = isHost ? new window.Peer(hostPeerId) : new window.Peer();
+        peerRef.current = peer;
+        setPeerStatus(isHost ? 'hosting' : 'connecting');
+
+        peer.on('open', () => {
+          if (!isHost) {
+            const conn = peer.connect(hostPeerId, { reliable: true });
+            setupConnection(conn);
+          }
+        });
+
+        peer.on('connection', (conn) => {
+          setupConnection(conn);
+        });
+
+        peer.on('error', (err) => {
+          // If host ID is already taken or signaling is unreachable, remain usable offline/locally
+          if (err && err.type === 'unavailable-id' && isHost) {
+            const fallbackPeer = new window.Peer();
+            peerRef.current = fallbackPeer;
+            fallbackPeer.on('open', () => {
+              const conn = fallbackPeer.connect(hostPeerId, { reliable: true });
+              setupConnection(conn);
+            });
+          } else {
+            setPeerStatus('standalone');
+          }
+        });
+
+        function setupConnection(conn) {
+          connRef.current = conn;
+          conn.on('open', () => {
+            setPeerStatus('connected');
+            if (roomStateRef.current) {
+              conn.send({ type: 'SYNC_STATE', payload: roomStateRef.current });
+            }
+          });
+          conn.on('data', (data) => {
+            if (data && data.type === 'SYNC_STATE' && data.payload) {
+              commitRoomState(data.payload, false);
+            }
+          });
+          conn.on('close', () => {
+            setPeerStatus('standalone');
+          });
+        }
+
+        return () => {
+          if (connRef.current) connRef.current.close();
+          if (peerRef.current) peerRef.current.destroy();
+        };
+      }, [roomCode, activeUserId]);
+
+      // =======================================================================
+      // PER-USER THEME, ACCENT & TYPOGRAPHY
+      // =======================================================================
+      const partnerId = activeUserId === 'user1' ? 'user2' : 'user1';
+      const meProfile = roomState?.[activeUserId] || { name: 'Me', status: '', avatar: '', settings: DEFAULT_SETTINGS };
+      const partnerProfile = roomState?.[partnerId] || { name: 'Partner', status: '', avatar: '', settings: DEFAULT_SETTINGS };
+      const userSettings = { ...DEFAULT_SETTINGS, ...(meProfile.settings || {}) };
+
+      useEffect(() => {
+        const html = document.documentElement;
+        const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const darkActive = userSettings.theme === 'dark' || (userSettings.theme === 'auto' && systemDark);
+        if (darkActive) html.classList.add('dark');
+        else html.classList.remove('dark');
+
+        html.style.setProperty('--accent', userSettings.accent || '#C85A32');
+        html.style.setProperty('--accent-soft', `${userSettings.accent || '#C85A32'}22`);
+
+        const fp = FONT_PAIRINGS.find((f) => f.id === userSettings.fontPairing) || FONT_PAIRINGS[0];
+        html.style.setProperty('--font-serif', fp.serif);
+        html.style.setProperty('--font-sans', fp.sans);
+      }, [userSettings.theme, userSettings.accent, userSettings.fontPairing]);
+
+      // Mark partner's messages as seen when viewing Chat
+      useEffect(() => {
+        if (!roomState || activeTab !== 'chat') return;
+        const hasUnseen = roomState.messages.some((m) => m.senderId === partnerId && !m.seenAt);
+        if (!hasUnseen) return;
+        commitRoomState((prev) => ({
+          ...prev,
+          messages: prev.messages.map((m) =>
+            m.senderId === partnerId && !m.seenAt ? { ...m, seenAt: Date.now() } : m
+          )
+        }));
+      }, [roomState?.messages, activeTab, partnerId]);
+
+      // Watch for incoming Thinking of You pulse
+      useEffect(() => {
+        if (!roomState) return;
+        const toyList = roomState.messages.filter((m) => m.type === 'toy' && m.senderId === partnerId);
+        if (!toyList.length) return;
+        const latest = toyList[toyList.length - 1];
+        if (lastToyIdRef.current && lastToyIdRef.current !== latest.id && Date.now() - latest.createdAt < 10000) {
+          setPulseBanner({ from: partnerProfile.name, note: latest.text || 'Thinking of you' });
+          playGentleTone(userSettings.sounds, 620);
+          setTimeout(() => setPulseBanner(null), 2400);
+        }
+        lastToyIdRef.current = latest.id;
+      }, [roomState?.messages, partnerId, partnerProfile.name, userSettings.sounds]);
+
+      useEffect(() => {
+        if (activeTab === 'chat') {
+          chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+        }
+      }, [roomState?.messages?.length, activeTab]);
+
+      // =======================================================================
+      // ROOM CREATION, JOINING & ACCOUNT SWITCHING
+      // =======================================================================
+      const handleCreateRoom = (e, quickDemo = false) => {
+        if (e) e.preventDefault();
+        const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+        const state = quickDemo
+          ? createInitialRoomState(code, 'Our Little Room', 'Clara', 'Julian', '')
+          : createInitialRoomState(code, appNameInput, myNameInput, partnerNameInput, pinInput);
+
+        localStorage.setItem('sanctuary_active_code', code);
+        localStorage.setItem('sanctuary_active_role', 'user1');
+        setRoomCode(code);
+        setActiveUserId('user1');
+        setRoomState(state);
+        try {
+          localStorage.setItem(`sanctuary_room_${code}`, JSON.stringify(state));
+        } catch (err) {}
+        notify(`Room ${code} ready`);
+      };
+
+      const handleJoinRoom = (e) => {
+        e.preventDefault();
+        const clean = joinCodeInput.trim().toUpperCase();
+        if (!clean) {
+          notify('Enter a 6-character Room Code');
+          return;
+        }
+        try {
+          const raw = localStorage.getItem(`sanctuary_room_${clean}`);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed.pin && parsed.pin !== joinPinInput.trim()) {
+              notify('Incorrect Room PIN');
+              return;
+            }
+            localStorage.setItem('sanctuary_active_code', clean);
+            localStorage.setItem('sanctuary_active_role', joinRoleInput);
+            setRoomCode(clean);
+            setActiveUserId(joinRoleInput);
+            setRoomState(parsed);
+            notify(`Opened room ${clean}`);
+            return;
+          }
+        } catch (err) {}
+
+        // Create local room shell with that code so P2P connection can sync when host is online
+        const shell = createInitialRoomState(clean, 'Our Little Room', 'Me', 'Partner', joinPinInput.trim());
+        localStorage.setItem('sanctuary_active_code', clean);
+        localStorage.setItem('sanctuary_active_role', joinRoleInput);
+        setRoomCode(clean);
+        setActiveUserId(joinRoleInput);
+        setRoomState(shell);
+        notify(`Connecting to room ${clean}...`);
+      };
+
+      const switchRole = (targetId) => {
+        setActiveUserId(targetId);
+        localStorage.setItem('sanctuary_active_role', targetId);
+        notify(`Switched to ${roomState[targetId]?.name}`);
+      };
+
+      // =======================================================================
+      // MESSAGING, PHOTOS, VOICE, STICKERS, SPOTIFY & THINKING OF YOU
+      // =======================================================================
+      const appendMessage = (fields) => {
+        const msg = {
+          id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          senderId: activeUserId,
+          createdAt: Date.now(),
+          reactions: {},
+          replyTo: replyTarget
+            ? {
+                id: replyTarget.id,
+                senderName: roomState[replyTarget.senderId]?.name || 'Someone',
+                preview: replyTarget.text || `[${replyTarget.type}]`
+              }
+            : null,
+          ...fields
+        };
+        commitRoomState((prev) => ({
+          ...prev,
+          messages: [...prev.messages, msg]
+        }));
+        setReplyTarget(null);
+        playGentleTone(userSettings.sounds, 480);
+      };
+
+      const handleSendChatText = (e) => {
+        e.preventDefault();
+        const text = draftText.trim();
+        if (!text) return;
+        setDraftText('');
+        const spotify = parseSpotifyLink(text);
+        if (spotify) {
+          appendMessage({ type: 'spotify', text, spotify });
+        } else {
+          appendMessage({ type: 'text', text });
+        }
+      };
+
+      const toggleMessageReaction = (msgId, emoji) => {
+        commitRoomState((prev) => ({
+          ...prev,
+          messages: prev.messages.map((m) => {
+            if (m.id !== msgId) return m;
+            const reactions = { ...(m.reactions || {}) };
+            const list = reactions[emoji] || [];
+            if (list.includes(activeUserId)) {
+              const filtered = list.filter((u) => u !== activeUserId);
+              if (filtered.length) reactions[emoji] = filtered;
+              else delete reactions[emoji];
+            } else {
+              reactions[emoji] = [...list, activeUserId];
+            }
+            return { ...m, reactions };
+          })
+        }));
+      };
+
+      const deleteOwnMessage = (msgId) => {
+        commitRoomState((prev) => ({
+          ...prev,
+          messages: prev.messages.filter((m) => !(m.id === msgId && m.senderId === activeUserId))
+        }));
+        notify('Message deleted');
+      };
+
+      const handlePhotoChosen = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const compressed = await compressImage(file, 820, 0.72);
+          setPendingPhoto({ dataUrl: compressed, mode: 'keep' });
+        } catch (err) {
+          notify('Could not read photo');
+        }
+        e.target.value = '';
+      };
+
+      const sendPendingPhoto = () => {
+        if (!pendingPhoto) return;
+        appendMessage({
+          type: 'photo',
+          imageData: pendingPhoto.dataUrl,
+          photoMode: pendingPhoto.mode, // 'keep' | 'once'
+          opened: false,
+          text: pendingPhoto.mode === 'once' ? 'View-once photo' : 'Photo'
+        });
+        setPendingPhoto(null);
+      };
+
+      const releaseViewOncePhoto = (msgId) => {
+        setViewingOnceMsg(null);
+        commitRoomState((prev) => ({
+          ...prev,
+          messages: prev.messages.map((m) =>
+            m.id === msgId ? { ...m, opened: true, imageData: '' } : m
+          )
+        }));
+      };
+
+      // Voice recording
+      const beginVoiceRecord = async () => {
+        setVoicePreview(null);
+        setVoiceSeconds(0);
+        setIsRecordingVoice(true);
+        voiceTimerRef.current = setInterval(() => setVoiceSeconds((s) => s + 1), 1000);
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const mr = new MediaRecorder(stream);
+          chunksRef.current = [];
+          mr.ondataavailable = (ev) => {
+            if (ev.data.size > 0) chunksRef.current.push(ev.data);
+          };
+          mr.onstop = () => {
+            const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              setVoicePreview({ audioUrl: reader.result, duration: Math.max(1, voiceSeconds) });
+            };
+            reader.readAsDataURL(blob);
+            stream.getTracks().forEach((t) => t.stop());
+          };
+          mediaRecorderRef.current = mr;
+          mr.start();
+        } catch (err) {
+          mediaRecorderRef.current = null;
+        }
+      };
+
+      const finishVoiceRecord = () => {
+        clearInterval(voiceTimerRef.current);
+        setIsRecordingVoice(false);
+        const dur = Math.max(1, voiceSeconds);
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+          mediaRecorderRef.current.stop();
+        } else {
+          setVoicePreview({ audioUrl: 'tone-fallback', duration: dur });
+        }
+      };
+
+      const cancelVoiceRecord = () => {
+        clearInterval(voiceTimerRef.current);
+        setIsRecordingVoice(false);
+        setVoicePreview(null);
+        setVoiceSeconds(0);
+      };
+
+      const sendVoiceMessage = () => {
+        if (!voicePreview) return;
+        appendMessage({
+          type: 'voice',
+          audioUrl: voicePreview.audioUrl,
+          duration: voicePreview.duration,
+          text: `Voice note (${voicePreview.duration}s)`
+        });
+        setVoicePreview(null);
+        setVoiceSeconds(0);
+      };
+
+      // Thinking of You
+      const triggerThinkingOfYou = (note = 'Thinking of you') => {
+        setShowToyPresets(false);
+        setCustomToyText('');
+        commitRoomState((prev) => ({
+          ...prev,
+          toyCounts: {
+            ...prev.toyCounts,
+            [activeUserId]: (prev.toyCounts?.[activeUserId] || 0) + 1
+          },
+          messages: [
+            ...prev.messages,
+            {
+              id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              senderId: activeUserId,
+              type: 'toy',
+              text: note,
+              createdAt: Date.now(),
+              reactions: {}
+            }
+          ]
+        }));
+        setPulseBanner({ from: 'You', note });
+        playGentleTone(userSettings.sounds, 620);
+        setTimeout(() => setPulseBanner(null), 2200);
+      };
+
+      // =======================================================================
+      // STREAK & WEEKLY RECAP CALCULATIONS
+      // =======================================================================
+      const streakInfo = useMemo(() => {
+        if (!roomState) {
+          return { current: 0, longest: 0, freezes: 0, mutualDays: [], meToday: false, partnerToday: false, atRisk: false };
+        }
+        const dayMap = {};
+        roomState.messages.forEach((m) => {
+          if (m.type === 'toy') return;
+          const k = getDayKey(m.createdAt);
+          if (!dayMap[k]) dayMap[k] = new Set();
+          dayMap[k].add(m.senderId);
+        });
+
+        const mutualDays = Object.keys(dayMap)
+          .filter((k) => dayMap[k].has('user1') && dayMap[k].has('user2'))
+          .sort();
+
+        const todayKey = getDayKey();
+        let current = 0;
+        let cursor = new Date();
+        if (!mutualDays.includes(todayKey)) {
+          cursor = new Date(Date.now() - 86400000);
+        }
+        while (true) {
+          const k = getDayKey(cursor.getTime());
+          if (mutualDays.includes(k)) {
+            current += 1;
+            cursor = new Date(cursor.getTime() - 86400000);
+          } else {
+            break;
+          }
+        }
+
+        let longest = current;
+        let run = 0;
+        for (let i = 0; i < mutualDays.length; i++) {
+          if (i === 0) {
+            run = 1;
+          } else {
+            const diff = Math.round((new Date(mutualDays[i]) - new Date(mutualDays[i - 1])) / 86400000);
+            run = diff === 1 ? run + 1 : 1;
+          }
+          if (run > longest) longest = run;
+        }
+
+        const todaySet = dayMap[todayKey] || new Set();
+        const meToday = todaySet.has(activeUserId);
+        const partnerToday = todaySet.has(partnerId);
+        const hour = new Date().getHours();
+        const atRisk = current > 0 && hour >= 18 && !(meToday && partnerToday);
+
+        return {
+          current,
+          longest,
+          freezes: Math.floor(longest / 7),
+          mutualDays,
+          meToday,
+          partnerToday,
+          atRisk
+        };
+      }, [roomState?.messages, activeUserId, partnerId]);
+
+      const weeklyRecap = useMemo(() => {
+        if (!roomState) return null;
+        const sevenDaysAgo = Date.now() - 7 * 86400000;
+        const weekMsgs = roomState.messages.filter((m) => m.createdAt >= sevenDaysAgo);
+        const u1Msgs = weekMsgs.filter((m) => m.senderId === 'user1').length;
+        const u2Msgs = weekMsgs.filter((m) => m.senderId === 'user2').length;
+
+        const dayCounts = {};
+        const hourCounts = {};
+        weekMsgs.forEach((m) => {
+          const d = new Date(m.createdAt);
+          const dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
+          const hr = d.getHours();
+          dayCounts[dayName] = (dayCounts[dayName] || 0) + 1;
+          hourCounts[hr] = (hourCounts[hr] || 0) + 1;
+        });
+
+        const busiestDay = Object.entries(dayCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Sunday';
+        const busiestHourNum = Number(Object.entries(hourCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 20);
+        const busiestHour = `${String(busiestHourNum).padStart(2, '0')}:00`;
+
+        const photos = weekMsgs.filter((m) => m.type === 'photo').length;
+        const voiceSecs = weekMsgs.filter((m) => m.type === 'voice').reduce((s, m) => s + (m.duration || 0), 0);
+        const songs = weekMsgs.filter((m) => m.type === 'spotify').length;
+        const stickerCounts = {};
+        weekMsgs.filter((m) => m.type === 'sticker').forEach((m) => {
+          const k = m.text || 'Sticker';
+          stickerCounts[k] = (stickerCounts[k] || 0) + 1;
+        });
+        const topSticker = Object.entries(stickerCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Warm Tea';
+        const potdDays = Object.keys(roomState.potd || {}).length;
+        const toys = (roomState.toyCounts?.user1 || 0) + (roomState.toyCounts?.user2 || 0);
+
+        return {
+          u1Msgs,
+          u2Msgs,
+          busiestDay,
+          busiestHour,
+          photos,
+          voiceMinutes: Math.max(1, Math.round(voiceSecs / 60)),
+          songs,
+          topSticker,
+          potdDays,
+          toys
+        };
+      }, [roomState]);
+
+      // =======================================================================
+      // ONBOARDING / ROOM LAUNCHER SCREEN
+      // =======================================================================
+      if (!roomState) {
+        return (
+          <div className="min-h-screen surface-primary flex items-center justify-center p-5">
+            <div className="w-full max-w-md surface-elevated border border-subtle rounded-md p-6 sm:p-8 animate-gentle-fade">
+              <p className="text-[11px] uppercase tracking-widest text-faint mb-1">Private Space for Two</p>
+              <h1 className="font-serif-heading text-2xl sm:text-3xl font-normal text-main">
+                Just you and your partner.
+              </h1>
+              <p className="text-xs sm:text-sm text-sub mt-2 leading-relaxed">
+                Runs on GitHub Pages with no API keys or database accounts. Connect two devices with a Room Code or test both sides right here.
+              </p>
+
+              <div className="flex border-b border-subtle my-5 text-xs sm:text-sm">
+                <button
+                  type="button"
+                  onClick={() => setAuthTab('create')}
+                  className={`pb-2.5 pr-5 font-medium border-b-2 transition-colors ${
+                    authTab === 'create' ? 'text-main' : 'text-faint border-transparent'
+                  }`}
+                  style={authTab === 'create' ? { borderColor: 'var(--accent)' } : {}}
+                >
+                  Create Room
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthTab('join')}
+                  className={`pb-2.5 px-5 font-medium border-b-2 transition-colors ${
+                    authTab === 'join' ? 'text-main' : 'text-faint border-transparent'
+                  }`}
+                  style={authTab === 'join' ? { borderColor: 'var(--accent)' } : {}}
+                >
+                  Join Room
+                </button>
+              </div>
+
+              {authTab === 'create' ? (
+                <form onSubmit={(e) => handleCreateRoom(e, false)} className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs text-sub mb-1">App / Room Name</label>
+                    <input
+                      type="text"
+                      value={appNameInput}
+                      onChange={(e) => setAppNameInput(e.target.value)}
+                      className="w-full px-3 py-2 text-sm surface-primary border border-subtle rounded focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs text-sub mb-1">Your Name</label>
+                      <input
+                        type="text"
+                        value={myNameInput}
+                        onChange={(e) => setMyNameInput(e.target.value)}
+                        placeholder="e.g. Clara"
+                        className="w-full px-3 py-2 text-sm surface-primary border border-subtle rounded focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-sub mb-1">Partner’s Name</label>
+                      <input
+                        type="text"
+                        value={partnerNameInput}
+                        onChange={(e) => setPartnerNameInput(e.target.value)}
+                        placeholder="e.g. Julian"
+                        className="w-full px-3 py-2 text-sm surface-primary border border-subtle rounded focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-sub mb-1">Optional Room PIN</label>
+                    <input
+                      type="text"
+                      maxLength={8}
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value)}
+                      placeholder="Leave blank or set a PIN"
+                      className="w-full px-3 py-2 text-sm surface-primary border border-subtle rounded focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 rounded text-sm font-medium text-white transition-opacity hover:opacity-90"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  >
+                    Create Our Room
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => handleCreateRoom(e, true)}
+                    className="w-full py-1.5 text-xs text-sub hover:text-main underline underline-offset-4"
+                  >
+                    Quick start with sample names
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleJoinRoom} className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs text-sub mb-1">6-Character Room Code</label>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      value={joinCodeInput}
+                      onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                      placeholder="ABC123"
+                      className="w-full px-3 py-2 text-center tracking-widest uppercase text-base font-medium surface-primary border border-subtle rounded focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-sub mb-1">Room PIN (if set)</label>
+                    <input
+                      type="password"
+                      value={joinPinInput}
+                      onChange={(e) => setJoinPinInput(e.target.value)}
+                      placeholder="••••"
+                      className="w-full px-3 py-2 text-sm surface-primary border border-subtle rounded focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-sub mb-1">Open As</label>
+                    <select
+                      value={joinRoleInput}
+                      onChange={(e) => setJoinRoleInput(e.target.value)}
+                      className="w-full px-3 py-2 text-sm surface-primary border border-subtle rounded focus:outline-none"
+                    >
+                      <option value="user2">Partner (Second Device)</option>
+                      <option value="user1">First Person</option>
+                    </select>
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 rounded text-sm font-medium text-white transition-opacity hover:opacity-90"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  >
+                    Enter Room
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      // =======================================================================
+      // NAVIGATION ITEMS (Chat is home screen)
+      // =======================================================================
+      const tabs = [
+        { id: 'chat', label: 'Chat', icon: 'chat' },
+        { id: 'today', label: 'Today', icon: 'today' },
+        { id: 'games', label: 'Games', icon: 'games', dot: roomState.chess?.status === 'active' && roomState.chess?.turn === activeUserId },
+        { id: 'songs', label: 'Songs', icon: 'songs' },
+        { id: 'gallery', label: 'Gallery', icon: 'gallery' },
+        { id: 'streak', label: 'Streak', icon: 'streak' },
+        { id: 'settings', label: 'Settings', icon: 'settings' }
+      ];
+
+      const fontSizeClass =
+        userSettings.fontSize === 'sm' ? 'text-xs' :
+        userSettings.fontSize === 'lg' ? 'text-base' : 'text-sm';
+
+      const peerLabel =
+        peerStatus === 'connected' ? 'P2P Connected' :
+        peerStatus === 'hosting' ? 'Waiting for partner' :
+        peerStatus === 'connecting' ? 'Connecting P2P...' : 'Local / Offline';
+
+      return (
+        <div className={`min-h-screen flex flex-col md:flex-row surface-primary text-main ${fontSizeClass}`}>
+          {/* TOAST */}
+          {toast && (
+            <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 surface-elevated border border-subtle px-4 py-2 rounded text-xs text-main animate-gentle-fade">
+              {toast}
+            </div>
+          )}
+
+          {/* THINKING OF YOU PULSE BANNER */}
+          {pulseBanner && (
+            <div className="fixed inset-0 z-50 pointer-events-none flex items-center justify-center p-6">
+              <div className="surface-elevated border border-subtle rounded-md px-6 py-5 text-center animate-soft-pulse">
+                <div
+                  className="w-10 h-10 rounded-full mx-auto mb-2 flex items-center justify-center"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  <SvgIcon name="heart" size={20} />
+                </div>
+                <p className="font-serif-heading text-lg text-main">{pulseBanner.note}</p>
+                <p className="text-xs text-sub mt-0.5">from {pulseBanner.from}</p>
+              </div>
+            </div>
+          )}
+
+          {/* DESKTOP SIDEBAR */}
+          <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 surface-secondary border-r border-subtle p-4 justify-between">
+            <div>
+              <div className="px-2 pb-4 border-b border-subtle">
+                <div className="flex items-center justify-between gap-2">
+                  <h1 className="font-serif-heading text-xl font-normal truncate">{roomState.appName}</h1>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('streak')}
+                    className="flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium border border-subtle surface-elevated shrink-0"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    <SvgIcon name="streak" size={14} />
+                    <span>{streakInfo.current}</span>
+                  </button>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-sub mt-1.5">
+                  <span>Code: <strong>{roomState.code}</strong></span>
+                  <span>{peerLabel}</span>
+                </div>
+              </div>
+
+              <nav className="mt-4 space-y-1">
+                {tabs.map((t) => {
+                  const active = activeTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setActiveTab(t.id)}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded text-sm transition-colors ${
+                        active ? 'surface-elevated font-medium border border-subtle text-main' : 'text-sub hover:text-main'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <SvgIcon name={t.icon} size={17} />
+                        <span>{t.label}</span>
+                      </span>
+                      {t.dot && <span className="w-2 h-2 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            {/* SINGLE-DEVICE PERSPECTIVE SWITCHER */}
+            <div className="pt-3 border-t border-subtle">
+              <div className="surface-elevated border border-subtle rounded p-2.5">
+                <span className="block text-[10px] uppercase tracking-wider text-faint mb-1.5">
+                  Viewing As (Test Both Sides)
+                </span>
+                <div className="grid grid-cols-2 gap-1 surface-secondary p-0.5 rounded">
+                  {['user1', 'user2'].map((uid) => (
+                    <button
+                      key={uid}
+                      type="button"
+                      onClick={() => switchRole(uid)}
+                      className={`py-1 px-2 rounded text-xs truncate ${
+                        activeUserId === uid ? 'surface-elevated font-medium border border-subtle text-main' : 'text-sub'
+                      }`}
+                    >
+                      {roomState[uid]?.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          {/* MOBILE TOP BAR */}
+          <header className="md:hidden sticky top-0 z-30 surface-primary border-b border-subtle px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h1 className="font-serif-heading text-base leading-tight truncate">{roomState.appName}</h1>
+              <p className="text-[11px] text-sub truncate">
+                {partnerProfile.name} • {partnerProfile.status || peerLabel}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => switchRole(partnerId)}
+                className="flex items-center gap-1 px-2 py-1 rounded text-[11px] surface-secondary border border-subtle text-sub"
+              >
+                <SvgIcon name="users" size={13} />
+                <span>{meProfile.name}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('streak')}
+                className="flex items-center gap-1 px-2 py-1 rounded text-xs font-medium surface-elevated border border-subtle"
+                style={{ color: 'var(--accent)' }}
+              >
+                <SvgIcon name="streak" size={14} />
+                <span>{streakInfo.current}</span>
+              </button>
+            </div>
+          </header>
+
+          {/* MAIN CONTENT AREA */}
+          <main className="flex-1 md:pl-64 pb-16 md:pb-0 flex flex-col min-h-[calc(100vh-52px)] md:min-h-screen">
+            {activeTab === 'chat' && (
+              <ChatScreen
+                roomState={roomState}
+                activeUserId={activeUserId}
+                partnerId={partnerId}
+                userSettings={userSettings}
+                draftText={draftText}
+                setDraftText={setDraftText}
+                handleSendChatText={handleSendChatText}
+                replyTarget={replyTarget}
+                setReplyTarget={setReplyTarget}
+                toggleMessageReaction={toggleMessageReaction}
+                deleteOwnMessage={deleteOwnMessage}
+                showMediaPicker={showMediaPicker}
+                setShowMediaPicker={setShowMediaPicker}
+                pickerTab={pickerTab}
+                setPickerTab={setPickerTab}
+                pickerQuery={pickerQuery}
+                setPickerQuery={setPickerQuery}
+                appendMessage={appendMessage}
+                handlePhotoChosen={handlePhotoChosen}
+                pendingPhoto={pendingPhoto}
+                setPendingPhoto={setPendingPhoto}
+                sendPendingPhoto={sendPendingPhoto}
+                viewingOnceMsg={viewingOnceMsg}
+                setViewingOnceMsg={setViewingOnceMsg}
+                releaseViewOncePhoto={releaseViewOncePhoto}
+                isRecordingVoice={isRecordingVoice}
+                voiceSeconds={voiceSeconds}
+                voicePreview={voicePreview}
+                beginVoiceRecord={beginVoiceRecord}
+                finishVoiceRecord={finishVoiceRecord}
+                cancelVoiceRecord={cancelVoiceRecord}
+                sendVoiceMessage={sendVoiceMessage}
+                showToyPresets={showToyPresets}
+                setShowToyPresets={setShowToyPresets}
+                customToyText={customToyText}
+                setCustomToyText={setCustomToyText}
+                longPressTimerRef={longPressTimerRef}
+                triggerThinkingOfYou={triggerThinkingOfYou}
+                chatBottomRef={chatBottomRef}
+                onGoGames={() => setActiveTab('games')}
+                commitRoomState={commitRoomState}
+              />
+            )}
+
+            {activeTab === 'today' && (
+              <TodayScreen
+                roomState={roomState}
+                activeUserId={activeUserId}
+                partnerId={partnerId}
+                userSettings={userSettings}
+                commitRoomState={commitRoomState}
+                notify={notify}
+              />
+            )}
+
+            {activeTab === 'games' && (
+              <ChessScreen
+                roomState={roomState}
+                activeUserId={activeUserId}
+                partnerId={partnerId}
+                commitRoomState={commitRoomState}
+                appendMessage={appendMessage}
+                notify={notify}
+              />
+            )}
+
+            {activeTab === 'songs' && (
+              <SongsScreen roomState={roomState} />
+            )}
+
+            {activeTab === 'gallery' && (
+              <GalleryScreen roomState={roomState} />
+            )}
+
+            {activeTab === 'streak' && (
+              <StreakScreen
+                roomState={roomState}
+                activeUserId={activeUserId}
+                partnerId={partnerId}
+                streakInfo={streakInfo}
+                weeklyRecap={weeklyRecap}
+                showRecap={showRecap}
+                setShowRecap={setShowRecap}
+                recapIndex={recapIndex}
+                setRecapIndex={setRecapIndex}
+              />
+            )}
+
+            {activeTab === 'settings' && (
+              <SettingsScreen
+                roomState={roomState}
+                activeUserId={activeUserId}
+                userSettings={userSettings}
+                commitRoomState={commitRoomState}
+                notify={notify}
+                onLogoutRoom={() => {
+                  localStorage.removeItem('sanctuary_active_code');
+                  setRoomState(null);
+                  setRoomCode('');
+                }}
+              />
+            )}
+          </main>
+
+          {/* MOBILE BOTTOM TAB BAR */}
+          <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 surface-primary border-t border-subtle grid grid-cols-7 py-1.5 px-1">
+            {tabs.map((t) => {
+              const active = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className="flex flex-col items-center justify-center py-0.5 relative"
+                  style={{ color: active ? 'var(--accent)' : 'var(--text-secondary)' }}
+                >
+                  <SvgIcon name={t.icon} size={18} />
+                  <span className="text-[10px] mt-0.5">{t.label}</span>
+                  {t.dot && <span className="absolute top-0.5 right-3 w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--accent)' }} />}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // CHAT SCREEN
+    // =========================================================================
+    function ChatScreen({
+      roomState, activeUserId, partnerId, userSettings,
+      draftText, setDraftText, handleSendChatText, replyTarget, setReplyTarget,
+      toggleMessageReaction, deleteOwnMessage,
+      showMediaPicker, setShowMediaPicker, pickerTab, setPickerTab, pickerQuery, setPickerQuery, appendMessage,
+      handlePhotoChosen, pendingPhoto, setPendingPhoto, sendPendingPhoto,
+      viewingOnceMsg, setViewingOnceMsg, releaseViewOncePhoto,
+      isRecordingVoice, voiceSeconds, voicePreview, beginVoiceRecord, finishVoiceRecord, cancelVoiceRecord, sendVoiceMessage,
+      showToyPresets, setShowToyPresets, customToyText, setCustomToyText, longPressTimerRef, triggerThinkingOfYou,
+      chatBottomRef, onGoGames, commitRoomState
+    }) {
+      const [selectedMsgId, setSelectedMsgId] = useState(null);
+
+      const grouped = useMemo(() => {
+        const out = [];
+        let prevDay = null;
+        for (const m of roomState.messages) {
+          const day = getDayKey(m.createdAt);
+          if (day !== prevDay) {
+            out.push({ kind: 'day', day });
+            prevDay = day;
+          }
+          out.push({ kind: 'msg', msg: m });
+        }
+        return out;
+      }, [roomState.messages]);
+
+      const bgClass =
+        userSettings.chatBg === 'dots' ? 'bg-pattern-dots' :
+        userSettings.chatBg === 'grid' ? 'bg-pattern-grid' :
+        userSettings.chatBg === 'diagonal' ? 'bg-pattern-diagonal' : '';
+
+      const bgStyle =
+        userSettings.chatBg === 'custom' && userSettings.customBgImage
+          ? { backgroundImage: `url(${userSettings.customBgImage})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+          : {};
+
+      const stickers = [...BUILTIN_STICKERS, ...(userSettings.customStickers || [])].filter((s) =>
+        s.label.toLowerCase().includes(pickerQuery.toLowerCase()) ||
+        (s.tags || []).some((tg) => tg.includes(pickerQuery.toLowerCase()))
+      );
+
+      const gifs = [...BUILTIN_GIFS, ...(userSettings.customGifs || [])].filter((g) =>
+        g.label.toLowerCase().includes(pickerQuery.toLowerCase()) ||
+        g.caption.toLowerCase().includes(pickerQuery.toLowerCase()) ||
+        (g.tags || []).some((tg) => tg.includes(pickerQuery.toLowerCase()))
+      );
+
+      const markUsedAndSendSticker = (st) => {
+        commitRoomState((prev) => {
+          const u = prev[activeUserId];
+          const s = { ...DEFAULT_SETTINGS, ...(u.settings || {}) };
+          const recent = [st.id, ...(s.recentIds || []).filter((x) => x !== st.id)].slice(0, 8);
+          return {
+            ...prev,
+            [activeUserId]: { ...u, settings: { ...s, recentIds: recent } }
+          };
+        });
+        appendMessage({ type: 'sticker', stickerSvg: st.svg, text: st.label });
+        setShowMediaPicker(false);
+      };
+
+      const markUsedAndSendGif = (gf) => {
+        commitRoomState((prev) => {
+          const u = prev[activeUserId];
+          const s = { ...DEFAULT_SETTINGS, ...(u.settings || {}) };
+          const recent = [gf.id, ...(s.recentIds || []).filter((x) => x !== gf.id)].slice(0, 8);
+          return {
+            ...prev,
+            [activeUserId]: { ...u, settings: { ...s, recentIds: recent } }
+          };
+        });
+        appendMessage({ type: 'gif', gifBg: gf.bg, gifCaption: gf.caption, gifLabel: gf.label, text: gf.caption });
+        setShowMediaPicker(false);
+      };
+
+      return (
+        <div className={`flex-1 flex flex-col h-[calc(100vh-104px)] md:h-screen relative ${bgClass}`} style={bgStyle}>
+          {/* Desktop Partner Header */}
+          <div className="hidden md:flex items-center justify-between px-6 py-3 border-b border-subtle surface-primary">
+            <div className="flex items-center gap-3">
+              <ProfileAvatar profile={roomState[partnerId]} size={34} />
+              <div>
+                <h2 className="font-serif-heading text-base font-normal leading-tight">{roomState[partnerId]?.name}</h2>
+                <p className="text-xs text-sub">{roomState[partnerId]?.status || 'Quietly present'}</p>
+              </div>
+            </div>
+            <div className="text-xs text-faint">
+              Thinking of you: {roomState[activeUserId]?.name} ({roomState.toyCounts?.[activeUserId] || 0}) • {roomState[partnerId]?.name} ({roomState.toyCounts?.[partnerId] || 0})
+            </div>
+          </div>
+
+          {/* Messages Stream */}
+          <div className="flex-1 overflow-y-auto px-4 md:px-8 py-4 space-y-2.5">
+            {grouped.map((entry, idx) => {
+              if (entry.kind === 'day') {
+                return (
+                  <div key={`d-${entry.day}-${idx}`} className="flex justify-center my-3">
+                    <span className="px-3 py-0.5 rounded-full text-[11px] surface-secondary border border-subtle text-sub">
+                      {formatDayLabel(entry.day)}
+                    </span>
+                  </div>
+                );
+              }
+
+              const m = entry.msg;
+              const isMine = m.senderId === activeUserId;
+
+              if (m.type === 'toy') {
+                return (
+                  <div key={m.id} className="flex justify-center my-2 animate-gentle-fade">
+                    <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full surface-elevated border border-subtle text-xs text-sub">
+                      <span style={{ color: 'var(--accent)' }}><SvgIcon name="heart" size={13} /></span>
+                      <span>
+                        <strong className="font-medium text-main">{isMine ? 'You' : roomState[m.senderId]?.name}</strong>: {m.text}
+                      </span>
+                      <span className="text-[10px] text-faint">{formatTime(m.createdAt)}</span>
+                    </div>
+                  </div>
+                );
+              }
+
+              const expiredPhoto = m.type === 'photo' && m.photoMode === 'keep' && daysLeft30(m.createdAt) <= 0;
+              const radiusCls = userSettings.bubbleStyle === 'sharp' ? 'rounded-sm' : 'rounded-md';
+              const filledMine = isMine && userSettings.bubbleStyle !== 'outline';
+
+              const bubbleClass = filledMine
+                ? 'text-white'
+                : isMine && userSettings.bubbleStyle === 'outline'
+                ? 'surface-elevated border text-main'
+                : 'surface-elevated border border-subtle text-main';
+
+              const bubbleStyle = filledMine
+                ? { backgroundColor: 'var(--accent)' }
+                : isMine && userSettings.bubbleStyle === 'outline'
+                ? { borderColor: 'var(--accent)' }
+                : {};
+
+              return (
+                <div key={m.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} animate-gentle-fade`}>
+                  {m.replyTo && (
+                    <div
+                      className="text-[11px] text-sub px-2.5 py-1 mb-1 rounded-sm border-l-2 surface-secondary max-w-[75%] truncate"
+                      style={{ borderLeftColor: 'var(--accent)' }}
+                    >
+                      <span className="font-medium">{m.replyTo.senderName}:</span> {m.replyTo.preview}
+                    </div>
+                  )}
+
+                  <div
+                    onClick={() => setSelectedMsgId(selectedMsgId === m.id ? null : m.id)}
+                    className={`max-w-[82%] sm:max-w-[65%] px-3.5 py-2 cursor-pointer ${radiusCls} ${bubbleClass}`}
+                    style={bubbleStyle}
+                  >
+                    {m.type === 'text' && (
+                      <p className="whitespace-pre-wrap break-words leading-relaxed">{m.text}</p>
+                    )}
+
+                    {m.type === 'photo' && (
+                      <div>
+                        {expiredPhoto ? (
+                          <div className="flex items-center gap-2 text-xs opacity-75 py-1">
+                            <SvgIcon name="eyeOff" size={14} />
+                            <span>Photo expired</span>
+                          </div>
+                        ) : m.photoMode === 'once' ? (
+                          m.opened ? (
+                            <div className="flex items-center gap-1.5 text-xs opacity-80 py-0.5">
+                              <SvgIcon name="eyeOff" size={14} />
+                              <span>Opened</span>
+                            </div>
+                          ) : isMine ? (
+                            <div className="flex items-center gap-1.5 text-xs py-0.5">
+                              <SvgIcon name="camera" size={14} />
+                              <span>View-once photo sent</span>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onMouseDown={(e) => { e.stopPropagation(); setViewingOnceMsg(m); }}
+                              onTouchStart={(e) => { e.stopPropagation(); setViewingOnceMsg(m); }}
+                              className="flex items-center gap-2 py-1 text-xs font-medium"
+                            >
+                              <SvgIcon name="camera" size={15} />
+                              <span>Tap and hold to open</span>
+                            </button>
+                          )
+                        ) : (
+                          <img src={m.imageData} alt="Shared photo" className="rounded max-h-64 w-auto object-cover" />
+                        )}
+                      </div>
+                    )}
+
+                    {m.type === 'voice' && (
+                      <AudioNotePlayer audioUrl={m.audioUrl} duration={m.duration} filled={filledMine} />
+                    )}
+
+                    {m.type === 'sticker' && (
+                      <div className="w-28 h-28" dangerouslySetInnerHTML={{ __html: m.stickerSvg }} />
+                    )}
+
+                    {m.type === 'gif' && (
+                      <div
+                        className="w-44 h-28 rounded p-3 flex flex-col items-center justify-center text-center text-white"
+                        style={{ backgroundColor: m.gifBg }}
+                      >
+                        <p className="font-serif-heading text-base">{m.gifCaption}</p>
+                        <span className="text-[10px] opacity-80 mt-1">{m.gifLabel}</span>
+                      </div>
+                    )}
+
+                    {m.type === 'spotify' && m.spotify && (
+                      <div className="w-64 sm:w-72 rounded overflow-hidden bg-[#191414]">
+                        <iframe
+                          src={`https://open.spotify.com/embed/${m.spotify.kind}/${m.spotify.id}?utm_source=generator&theme=0`}
+                          width="100%"
+                          height="80"
+                          frameBorder="0"
+                          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                          loading="lazy"
+                          title="Spotify Player"
+                        />
+                      </div>
+                    )}
+
+                    {m.type === 'chess' && (
+                      <div className="space-y-2 min-w-[190px]">
+                        <div className="flex items-center gap-2 text-xs font-medium">
+                          <SvgIcon name="games" size={15} />
+                          <span>{m.text}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); onGoGames(); }}
+                          className={`w-full py-1.5 px-3 rounded text-xs font-medium ${
+                            filledMine ? 'bg-white/20 text-white' : 'surface-secondary text-main border border-subtle'
+                          }`}
+                        >
+                          Open Board
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Timestamp, Seen Receipt & Reactions */}
+                  <div className="flex items-center gap-2 mt-1 px-1 text-[10px] text-faint">
+                    <span>{formatTime(m.createdAt)}</span>
+                    {isMine && <span>{m.seenAt ? 'Seen' : 'Sent'}</span>}
+                    {m.reactions && Object.entries(m.reactions).map(([em, users]) => (
+                      <button
+                        key={em}
+                        type="button"
+                        onClick={() => toggleMessageReaction(m.id, em)}
+                        className="px-1.5 py-0.2 rounded-full surface-elevated border border-subtle text-xs text-main"
+                      >
+                        {em} {users.length > 1 ? users.length : ''}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Action Bar */}
+                  {selectedMsgId === m.id && (
+                    <div className="flex items-center gap-1 mt-1 surface-elevated border border-subtle rounded p-1 animate-gentle-fade">
+                      {['🤍', '😊', '🥹', '🌿', '✨'].map((em) => (
+                        <button
+                          key={em}
+                          type="button"
+                          onClick={() => { toggleMessageReaction(m.id, em); setSelectedMsgId(null); }}
+                          className="px-1.5 py-0.5 hover:surface-secondary rounded text-xs"
+                        >
+                          {em}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => { setReplyTarget(m); setSelectedMsgId(null); }}
+                        className="p-1 text-sub hover:text-main"
+                        title="Reply"
+                      >
+                        <SvgIcon name="reply" size={14} />
+                      </button>
+                      {isMine && (
+                        <button
+                          type="button"
+                          onClick={() => { deleteOwnMessage(m.id); setSelectedMsgId(null); }}
+                          className="p-1 text-sub hover:text-red-600"
+                          title="Delete"
+                        >
+                          <SvgIcon name="trash" size={14} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            <div ref={chatBottomRef} />
+          </div>
+
+          {/* VIEW-ONCE HOLD VIEWER */}
+          {viewingOnceMsg && (
+            <div
+              onMouseUp={() => releaseViewOncePhoto(viewingOnceMsg.id)}
+              onMouseLeave={() => releaseViewOncePhoto(viewingOnceMsg.id)}
+              onTouchEnd={() => releaseViewOncePhoto(viewingOnceMsg.id)}
+              className="fixed inset-0 z-50 bg-black/95 flex flex-col items-center justify-center p-4 select-none"
+            >
+              <img src={viewingOnceMsg.imageData} alt="View once" className="max-h-[78vh] max-w-full rounded object-contain" />
+              <p className="text-white/75 text-xs mt-4">Hold to keep viewing • Release to disappear forever</p>
+            </div>
+          )}
+
+          {/* PHOTO MODE MODAL (Keep in chat vs View once) */}
+          {pendingPhoto && (
+            <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+              <div className="surface-elevated border border-subtle rounded-md max-w-sm w-full p-4 space-y-3.5 animate-gentle-fade">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-serif-heading text-base">Send Photo</h3>
+                  <button type="button" onClick={() => setPendingPhoto(null)} className="text-sub"><SvgIcon name="x" size={18} /></button>
+                </div>
+                <img src={pendingPhoto.dataUrl} alt="Preview" className="w-full max-h-60 object-cover rounded" />
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPendingPhoto({ ...pendingPhoto, mode: 'keep' })}
+                    className={`py-2 px-3 rounded border text-xs font-medium ${
+                      pendingPhoto.mode === 'keep' ? 'text-white' : 'surface-secondary border-subtle text-main'
+                    }`}
+                    style={pendingPhoto.mode === 'keep' ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)' } : {}}
+                  >
+                    Keep in chat
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingPhoto({ ...pendingPhoto, mode: 'once' })}
+                    className={`py-2 px-3 rounded border text-xs font-medium ${
+                      pendingPhoto.mode === 'once' ? 'text-white' : 'surface-secondary border-subtle text-main'
+                    }`}
+                    style={pendingPhoto.mode === 'once' ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)' } : {}}
+                  >
+                    View once
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={sendPendingPhoto}
+                  className="w-full py-2.5 rounded text-xs font-medium text-white"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  Send
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* STICKER & GIF DRAWER */}
+          {showMediaPicker && (
+            <div className="border-t border-subtle surface-elevated p-3 animate-gentle-fade">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <div className="flex gap-1.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setPickerTab('stickers')}
+                    className={`px-2.5 py-1 rounded ${pickerTab === 'stickers' ? 'text-white font-medium' : 'surface-secondary text-sub'}`}
+                    style={pickerTab === 'stickers' ? { backgroundColor: 'var(--accent)' } : {}}
+                  >
+                    Stickers
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPickerTab('gifs')}
+                    className={`px-2.5 py-1 rounded ${pickerTab === 'gifs' ? 'text-white font-medium' : 'surface-secondary text-sub'}`}
+                    style={pickerTab === 'gifs' ? { backgroundColor: 'var(--accent)' } : {}}
+                  >
+                    GIFs
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={pickerQuery}
+                  onChange={(e) => setPickerQuery(e.target.value)}
+                  placeholder="Search..."
+                  className="px-2.5 py-1 text-xs surface-primary border border-subtle rounded w-36 focus:outline-none"
+                />
+                <button type="button" onClick={() => setShowMediaPicker(false)} className="text-sub p-1">
+                  <SvgIcon name="x" size={16} />
+                </button>
+              </div>
+
+              {pickerTab === 'stickers' ? (
+                <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-40 overflow-y-auto">
+                  {stickers.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => markUsedAndSendSticker(s)}
+                      className="p-1.5 rounded border border-subtle surface-primary flex flex-col items-center"
+                    >
+                      <div className="w-12 h-12" dangerouslySetInnerHTML={{ __html: s.svg }} />
+                      <span className="text-[10px] text-sub truncate w-full text-center mt-1">{s.label}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-40 overflow-y-auto">
+                  {gifs.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => markUsedAndSendGif(g)}
+                      className="h-20 rounded p-2 flex flex-col items-center justify-center text-white text-center"
+                      style={{ backgroundColor: g.bg }}
+                    >
+                      <span className="font-serif-heading text-sm">{g.caption}</span>
+                      <span className="text-[10px] opacity-80">{g.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* THINKING OF YOU PRESETS POPOVER */}
+          {showToyPresets && (
+            <div className="mx-4 mb-2 surface-elevated border border-subtle rounded-md p-3 space-y-2.5 animate-gentle-fade">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium">Thinking of you</span>
+                <button type="button" onClick={() => setShowToyPresets(false)} className="text-sub"><SvgIcon name="x" size={15} /></button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {['miss you', 'good morning', 'goodnight', 'just because'].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => triggerThinkingOfYou(preset)}
+                    className="px-3 py-1 rounded-full text-xs surface-secondary border border-subtle text-main"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={customToyText}
+                  onChange={(e) => setCustomToyText(e.target.value)}
+                  placeholder="Short custom note..."
+                  className="flex-1 px-2.5 py-1.5 text-xs surface-primary border border-subtle rounded focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => customToyText.trim() && triggerThinkingOfYou(customToyText.trim())}
+                  className="px-3 py-1.5 rounded text-xs text-white font-medium"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                >
+                  Send
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* REPLY BANNER */}
+          {replyTarget && (
+            <div className="px-4 py-1.5 surface-secondary border-t border-subtle flex items-center justify-between text-xs">
+              <div className="truncate">
+                <span className="text-faint">Replying to </span>
+                <span className="font-medium">{roomState[replyTarget.senderId]?.name}: </span>
+                <span className="text-sub">{replyTarget.text || `[${replyTarget.type}]`}</span>
+              </div>
+              <button type="button" onClick={() => setReplyTarget(null)} className="text-sub ml-2"><SvgIcon name="x" size={14} /></button>
+            </div>
+          )}
+
+          {/* COMPOSER BAR */}
+          <div className="surface-primary border-t border-subtle px-3 md:px-6 py-2">
+            {isRecordingVoice ? (
+              <div className="flex items-center justify-between py-1">
+                <div className="flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--accent)' }}>
+                  <span className="w-2 h-2 rounded-full animate-ping" style={{ backgroundColor: 'var(--accent)' }} />
+                  <span>Recording {voiceSeconds}s</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={cancelVoiceRecord} className="px-3 py-1.5 rounded text-xs surface-secondary text-sub">Cancel</button>
+                  <button
+                    type="button"
+                    onClick={finishVoiceRecord}
+                    className="px-3 py-1.5 rounded text-xs text-white font-medium"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  >
+                    Preview
+                  </button>
+                </div>
+              </div>
+            ) : voicePreview ? (
+              <div className="flex items-center justify-between py-1 gap-2">
+                <AudioNotePlayer audioUrl={voicePreview.audioUrl} duration={voicePreview.duration} filled={false} />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onClick={cancelVoiceRecord} className="p-2 text-sub"><SvgIcon name="trash" size={16} /></button>
+                  <button
+                    type="button"
+                    onClick={sendVoiceMessage}
+                    className="px-3 py-1.5 rounded text-xs text-white font-medium"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  >
+                    Send Voice
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSendChatText} className="flex items-center gap-1.5">
+                {/* Heart: Tap = soft pulse, Long-press = presets/custom note */}
+                <button
+                  type="button"
+                  onMouseDown={() => {
+                    longPressTimerRef.current = setTimeout(() => {
+                      setShowToyPresets(true);
+                      longPressTimerRef.current = null;
+                    }, 420);
+                  }}
+                  onMouseUp={() => {
+                    if (longPressTimerRef.current) {
+                      clearTimeout(longPressTimerRef.current);
+                      longPressTimerRef.current = null;
+                      triggerThinkingOfYou('Thinking of you');
+                    }
+                  }}
+                  onTouchStart={() => {
+                    longPressTimerRef.current = setTimeout(() => {
+                      setShowToyPresets(true);
+                      longPressTimerRef.current = null;
+                    }, 420);
+                  }}
+                  onTouchEnd={(e) => {
+                    if (longPressTimerRef.current) {
+                      e.preventDefault();
+                      clearTimeout(longPressTimerRef.current);
+                      longPressTimerRef.current = null;
+                      triggerThinkingOfYou('Thinking of you');
+                    }
+                  }}
+                  onContextMenu={(e) => { e.preventDefault(); setShowToyPresets(true); }}
+                  className="p-2 rounded surface-secondary border border-subtle shrink-0"
+                  style={{ color: 'var(--accent)' }}
+                  title="Tap for pulse • Hold for presets"
+                >
+                  <SvgIcon name="heart" size={18} />
+                </button>
+
+                <label className="p-2 rounded text-sub hover:text-main cursor-pointer shrink-0" title="Send photo">
+                  <SvgIcon name="camera" size={18} />
+                  <input type="file" accept="image/*" onChange={handlePhotoChosen} className="hidden" />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setShowMediaPicker(!showMediaPicker)}
+                  className="p-2 rounded text-sub hover:text-main shrink-0"
+                  title="Stickers & GIFs"
+                >
+                  <SvgIcon name="sticker" size={18} />
+                </button>
+
+                <input
+                  type="text"
+                  value={draftText}
+                  onChange={(e) => setDraftText(e.target.value)}
+                  placeholder="Write a note or Spotify link..."
+                  className="flex-1 min-w-0 px-3 py-2 text-sm surface-secondary border border-subtle rounded focus:outline-none text-main"
+                />
+
+                {draftText.trim() ? (
+                  <button
+                    type="submit"
+                    className="p-2 rounded text-white shrink-0"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  >
+                    <SvgIcon name="send" size={18} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={beginVoiceRecord}
+                    className="p-2 rounded text-sub hover:text-main shrink-0"
+                    title="Voice message"
+                  >
+                    <SvgIcon name="mic" size={18} />
+                  </button>
+                )}
+              </form>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // VOICE NOTE PLAYER (Waveform + Progress + 1x / 1.5x / 2x Speed)
+    // =========================================================================
+    function AudioNotePlayer({ audioUrl, duration = 4, filled }) {
+      const [playing, setPlaying] = useState(false);
+      const [speed, setSpeed] = useState(1);
+      const [progress, setProgress] = useState(0);
+      const audioObjRef = useRef(null);
+      const timerRef = useRef(null);
+
+      const bars = [30, 58, 84, 52, 92, 68, 42, 76, 95, 62, 48, 82, 54, 70, 40, 32];
+
+      const togglePlay = (e) => {
+        e.stopPropagation();
+        if (audioUrl && audioUrl !== 'tone-fallback') {
+          if (!audioObjRef.current) {
+            audioObjRef.current = new Audio(audioUrl);
+            audioObjRef.current.onended = () => { setPlaying(false); setProgress(0); };
+            audioObjRef.current.ontimeupdate = () => {
+              if (audioObjRef.current.duration) {
+                setProgress((audioObjRef.current.currentTime / audioObjRef.current.duration) * 100);
+              }
+            };
+          }
+          audioObjRef.current.playbackRate = speed;
+          if (playing) {
+            audioObjRef.current.pause();
+            setPlaying(false);
+          } else {
+            audioObjRef.current.play();
+            setPlaying(true);
+          }
+        } else {
+          if (playing) {
+            clearInterval(timerRef.current);
+            setPlaying(false);
+          } else {
+            setPlaying(true);
+            timerRef.current = setInterval(() => {
+              setProgress((p) => {
+                if (p >= 100) {
+                  clearInterval(timerRef.current);
+                  setPlaying(false);
+                  return 0;
+                }
+                return p + 12 * speed;
+              });
+            }, 280);
+          }
+        }
+      };
+
+      const cycleSpeed = (e) => {
+        e.stopPropagation();
+        const next = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1;
+        setSpeed(next);
+        if (audioObjRef.current) audioObjRef.current.playbackRate = next;
+      };
+
+      return (
+        <div className="flex items-center gap-2 min-w-[180px]">
+          <button
+            type="button"
+            onClick={togglePlay}
+            className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+              filled ? 'bg-white/20 text-white' : 'surface-secondary text-main'
+            }`}
+          >
+            <SvgIcon name={playing ? 'pause' : 'play'} size={13} />
+          </button>
+          <div className="flex-1 flex items-center gap-[2px] h-6">
+            {bars.map((h, i) => {
+              const active = (i / bars.length) * 100 <= progress;
+              return (
+                <div
+                  key={i}
+                  className="flex-1 rounded-full"
+                  style={{
+                    height: `${h}%`,
+                    backgroundColor: filled
+                      ? active ? '#FFFFFF' : 'rgba(255,255,255,0.35)'
+                      : active ? 'var(--accent)' : 'var(--border-color)'
+                  }}
+                />
+              );
+            })}
+          </div>
+          <span className="text-[11px] opacity-80">{duration}s</span>
+          <button
+            type="button"
+            onClick={cycleSpeed}
+            className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
+              filled ? 'bg-white/20 text-white' : 'surface-secondary text-sub'
+            }`}
+          >
+            {speed}x
+          </button>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // PHOTO OF THE DAY ("TODAY" TAB)
+    // =========================================================================
+    function TodayScreen({ roomState, activeUserId, partnerId, userSettings, commitRoomState, notify }) {
+      const todayKey = getDayKey();
+      const [dayKey, setDayKey] = useState(todayKey);
+      const [caption, setCaption] = useState('');
+
+      const dayObj = roomState.potd?.[dayKey] || {};
+      const myEntry = dayObj[activeUserId];
+      const partnerEntry = dayObj[partnerId];
+      const unlocked = Boolean(myEntry && partnerEntry);
+
+      const handlePostPotd = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const compressed = await compressImage(file, 880, 0.74);
+        commitRoomState((prev) => {
+          const prevDay = prev.potd?.[dayKey] || {};
+          return {
+            ...prev,
+            potd: {
+              ...(prev.potd || {}),
+              [dayKey]: {
+                ...prevDay,
+                [activeUserId]: {
+                  imageData: compressed,
+                  caption: caption.trim(),
+                  createdAt: Date.now(),
+                  reactions: []
+                }
+              }
+            }
+          };
+        });
+        setCaption('');
+        notify('Photo of the Day posted');
+      };
+
+      const toggleReaction = (who, emoji) => {
+        if (!unlocked) return;
+        commitRoomState((prev) => {
+          const prevDay = prev.potd?.[dayKey] || {};
+          const target = prevDay[who];
+          if (!target) return prev;
+          const list = target.reactions || [];
+          const next = list.includes(emoji) ? list.filter((x) => x !== emoji) : [...list, emoji];
+          return {
+            ...prev,
+            potd: {
+              ...prev.potd,
+              [dayKey]: {
+                ...prevDay,
+                [who]: { ...target, reactions: next }
+              }
+            }
+          };
+        });
+      };
+
+      const daysStrip = Array.from({ length: 7 }, (_, i) => getDayKey(Date.now() - i * 86400000)).reverse();
+
+      return (
+        <div className="max-w-3xl mx-auto w-full p-5 md:p-8 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-subtle pb-4">
+            <div>
+              <p className="text-[11px] uppercase tracking-widest text-faint">Photo of the Day</p>
+              <h2 className="font-serif-heading text-2xl font-normal mt-0.5">Today</h2>
+            </div>
+            <p className="text-xs text-sub">
+              Daily reminder: {userSettings.reminderTime} • {unlocked ? 'Revealed side by side' : 'Hidden until both post'}
+            </p>
+          </div>
+
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {daysStrip.map((dk) => {
+              const e = roomState.potd?.[dk];
+              const done = Boolean(e?.user1 && e?.user2);
+              const active = dk === dayKey;
+              return (
+                <button
+                  key={dk}
+                  type="button"
+                  onClick={() => setDayKey(dk)}
+                  className={`px-3 py-2 rounded border text-xs shrink-0 flex flex-col items-center min-w-[68px] ${
+                    active ? 'surface-elevated font-medium' : 'surface-secondary border-subtle text-sub'
+                  }`}
+                  style={active ? { borderColor: 'var(--accent)' } : {}}
+                >
+                  <span>{dk === todayKey ? 'Today' : dk.slice(5)}</span>
+                  <span
+                    className="w-1.5 h-1.5 rounded-full mt-1"
+                    style={{ backgroundColor: done ? 'var(--accent)' : 'var(--border-color)' }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* MY PHOTO */}
+            <div className="surface-elevated border border-subtle rounded-md p-4">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-medium">{roomState[activeUserId]?.name} (You)</span>
+                {myEntry && <span className="text-[11px] text-faint">{formatTime(myEntry.createdAt)}</span>}
+              </div>
+
+              {myEntry ? (
+                <div className="space-y-2.5">
+                  <img src={myEntry.imageData} alt="Mine" className="w-full aspect-[4/3] object-cover rounded" />
+                  {myEntry.caption && <p className="text-xs text-sub italic">“{myEntry.caption}”</p>}
+                  <div className="flex items-center justify-between pt-1">
+                    <div className="flex gap-1">
+                      {['🤍', '🌿', '✨'].map((em) => (
+                        <button
+                          key={em}
+                          type="button"
+                          onClick={() => toggleReaction(activeUserId, em)}
+                          className={`px-2 py-0.5 rounded text-xs border ${
+                            myEntry.reactions?.includes(em) ? 'surface-secondary border-current' : 'border-subtle'
+                          }`}
+                        >
+                          {em}
+                        </button>
+                      ))}
+                    </div>
+                    <a href={myEntry.imageData} download={`potd-${dayKey}-me.jpg`} className="text-xs text-sub hover:text-main flex items-center gap-1">
+                      <SvgIcon name="download" size={13} /> Save
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <div className="py-10 px-3 border border-dashed border-subtle rounded flex flex-col items-center text-center space-y-3">
+                  <SvgIcon name="camera" size={22} className="text-faint" />
+                  <p className="text-xs text-sub">Post one photo for {dayKey === todayKey ? 'today' : dayKey}.</p>
+                  <input
+                    type="text"
+                    value={caption}
+                    onChange={(e) => setCaption(e.target.value)}
+                    placeholder="Optional caption..."
+                    className="w-full px-2.5 py-1.5 text-xs surface-primary border border-subtle rounded focus:outline-none"
+                  />
+                  <label
+                    className="px-4 py-2 rounded text-xs font-medium text-white cursor-pointer"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  >
+                    Choose Photo
+                    <input type="file" accept="image/*" onChange={handlePostPotd} className="hidden" />
+                  </label>
+                </div>
+              )}
+            </div>
+
+            {/* PARTNER PHOTO */}
+            <div className="surface-elevated border border-subtle rounded-md p-4 flex flex-col justify-between">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-medium">{roomState[partnerId]?.name}</span>
+                {partnerEntry && <span className="text-[11px] text-faint">{formatTime(partnerEntry.createdAt)}</span>}
+              </div>
+
+              {!partnerEntry ? (
+                <div className="flex-1 py-14 flex items-center justify-center text-center border border-subtle surface-secondary rounded">
+                  <p className="text-xs text-sub">Not posted yet</p>
+                </div>
+              ) : !unlocked ? (
+                <div className="flex-1 py-14 px-4 flex flex-col items-center justify-center text-center border border-subtle surface-secondary rounded space-y-1.5">
+                  <p className="font-serif-heading text-base">{roomState[partnerId]?.name} posted a photo</p>
+                  <p className="text-xs text-sub">Post yours first to unlock both photos side by side.</p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <img src={partnerEntry.imageData} alt="Partner" className="w-full aspect-[4/3] object-cover rounded" />
+                  {partnerEntry.caption && <p className="text-xs text-sub italic">“{partnerEntry.caption}”</p>}
+                  <div className="flex items-center justify-between pt-1">
+                    <div className="flex gap-1">
+                      {['🤍', '🌿', '✨'].map((em) => (
+                        <button
+                          key={em}
+                          type="button"
+                          onClick={() => toggleReaction(partnerId, em)}
+                          className={`px-2 py-0.5 rounded text-xs border ${
+                            partnerEntry.reactions?.includes(em) ? 'surface-secondary border-current' : 'border-subtle'
+                          }`}
+                        >
+                          {em}
+                        </button>
+                      ))}
+                    </div>
+                    <a href={partnerEntry.imageData} download={`potd-${dayKey}-partner.jpg`} className="text-xs text-sub hover:text-main flex items-center gap-1">
+                      <SvgIcon name="download" size={13} /> Save
+                    </a>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // CHESS SCREEN
+    // =========================================================================
+    function ChessScreen({ roomState, activeUserId, partnerId, commitRoomState, appendMessage, notify }) {
+      const chessObj = roomState.chess || {};
+      const [selected, setSelected] = useState(null);
+      const [legalMoves, setLegalMoves] = useState([]);
+      const [flipped, setFlipped] = useState(activeUserId === 'user2');
+      const [promoPending, setPromoPending] = useState(null);
+
+      useEffect(() => {
+        setFlipped(activeUserId === 'user2');
+      }, [activeUserId]);
+
+      const engine = useMemo(() => {
+        const c = new window.Chess();
+        if (chessObj.fen) {
+          try { c.load(chessObj.fen); } catch (e) {}
+        }
+        return c;
+      }, [chessObj.fen]);
+
+      const mySide = activeUserId === 'user1' ? 'w' : 'b';
+      const isMyTurn = chessObj.status === 'active' && engine.turn() === mySide;
+
+      const onSquarePress = (sq) => {
+        if (!isMyTurn) {
+          if (chessObj.status === 'active') notify(`Waiting for ${roomState[partnerId]?.name}`);
+          return;
+        }
+        if (selected && legalMoves.includes(sq)) {
+          const piece = engine.get(selected);
+          const needsPromo = piece?.type === 'p' && ((piece.color === 'w' && sq[1] === '8') || (piece.color === 'b' && sq[1] === '1'));
+          if (needsPromo) {
+            setPromoPending({ from: selected, to: sq });
+            return;
+          }
+          commitMove(selected, sq, 'q');
+          return;
+        }
+        const p = engine.get(sq);
+        if (p && p.color === mySide) {
+          setSelected(sq);
+          setLegalMoves(engine.moves({ square: sq, verbose: true }).map((m) => m.to));
+        } else {
+          setSelected(null);
+          setLegalMoves([]);
+        }
+      };
+
+      const commitMove = (from, to, promotion = 'q') => {
+        const move = engine.move({ from, to, promotion });
+        if (!move) return;
+
+        setSelected(null);
+        setLegalMoves([]);
+        setPromoPending(null);
+
+        let nextStatus = 'active';
+        let winner = null;
+        if (engine.in_checkmate()) {
+          nextStatus = 'checkmate';
+          winner = activeUserId;
+        } else if (engine.in_stalemate()) {
+          nextStatus = 'stalemate';
+        } else if (engine.in_draw() || engine.in_threefold_repetition()) {
+          nextStatus = 'draw';
+        }
+
+        const nextHistory = [...(chessObj.history || []), move.san];
+        const capWhite = [...(chessObj.capturedByWhite || [])];
+        const capBlack = [...(chessObj.capturedByBlack || [])];
+        if (move.captured) {
+          if (move.color === 'w') capWhite.push(move.captured);
+          else capBlack.push(move.captured);
+        }
+
+        commitRoomState((prev) => {
+          const updatedScore = { ...(prev.chessScore || { user1: 0, user2: 0, draws: 0 }) };
+          const finished = [...(prev.finishedGames || [])];
+          if (nextStatus === 'checkmate') {
+            updatedScore[activeUserId] = (updatedScore[activeUserId] || 0) + 1;
+            finished.unshift({ id: `g-${Date.now()}`, result: `${prev[activeUserId]?.name} won by checkmate`, moves: nextHistory.length, date: getDayKey() });
+          } else if (nextStatus === 'draw' || nextStatus === 'stalemate') {
+            updatedScore.draws = (updatedScore.draws || 0) + 1;
+            finished.unshift({ id: `g-${Date.now()}`, result: `Draw (${nextStatus})`, moves: nextHistory.length, date: getDayKey() });
+          }
+
+          return {
+            ...prev,
+            chessScore: updatedScore,
+            finishedGames: finished,
+            chess: {
+              ...prev.chess,
+              fen: engine.fen(),
+              pgn: engine.pgn(),
+              history: nextHistory,
+              capturedByWhite: capWhite,
+              capturedByBlack: capBlack,
+              turn: partnerId,
+              status: nextStatus,
+              winner,
+              lastMove: { from, to },
+              drawOfferBy: null,
+              takebackRequestBy: null
+            }
+          };
+        });
+
+        if (nextStatus === 'checkmate') {
+          appendMessage({ type: 'chess', text: `Checkmate! ${roomState[activeUserId]?.name} won.` });
+        } else if (nextStatus === 'draw' || nextStatus === 'stalemate') {
+          appendMessage({ type: 'chess', text: `Chess ended in a ${nextStatus}.` });
+        } else if (nextHistory.length === 1) {
+          appendMessage({ type: 'chess', text: `Played ${move.san} in chess` });
+        }
+      };
+
+      const startNewMatch = () => {
+        const fresh = new window.Chess();
+        commitRoomState((prev) => ({
+          ...prev,
+          chess: {
+            fen: fresh.fen(),
+            pgn: '',
+            history: [],
+            capturedByWhite: [],
+            capturedByBlack: [],
+            turn: 'user1',
+            status: 'active',
+            winner: null,
+            lastMove: null,
+            drawOfferBy: null,
+            takebackRequestBy: null
+          }
+        }));
+        notify('New chess match started');
+      };
+
+      const resignMatch = () => {
+        commitRoomState((prev) => ({
+          ...prev,
+          chessScore: {
+            ...(prev.chessScore || { user1: 0, user2: 0, draws: 0 }),
+            [partnerId]: ((prev.chessScore || {})[partnerId] || 0) + 1
+          },
+          finishedGames: [
+            { id: `g-${Date.now()}`, result: `${prev[partnerId]?.name} won (resignation)`, moves: (prev.chess?.history || []).length, date: getDayKey() },
+            ...(prev.finishedGames || [])
+          ],
+          chess: { ...prev.chess, status: 'resigned', winner: partnerId }
+        }));
+        appendMessage({ type: 'chess', text: `${roomState[activeUserId]?.name} resigned.` });
+      };
+
+      const requestTakeback = () => {
+        if (!(chessObj.history || []).length || chessObj.status !== 'active') return;
+        const temp = new window.Chess();
+        if (chessObj.pgn) temp.load_pgn(chessObj.pgn);
+        const undone = temp.undo();
+        if (!undone) return;
+        commitRoomState((prev) => ({
+          ...prev,
+          chess: {
+            ...prev.chess,
+            fen: temp.fen(),
+            pgn: temp.pgn(),
+            history: (prev.chess.history || []).slice(0, -1),
+            turn: undone.color === 'w' ? 'user1' : 'user2',
+            lastMove: null
+          }
+        }));
+        notify('Last move taken back');
+      };
+
+      const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+      const ranks = ['8', '7', '6', '5', '4', '3', '2', '1'];
+      const rows = flipped ? [...ranks].reverse() : ranks;
+      const cols = flipped ? [...files].reverse() : files;
+      const matrix = engine.board();
+      const glyphs = { p: '♟', r: '♜', n: '♞', b: '♝', q: '♛', k: '♚' };
+      const score = roomState.chessScore || { user1: 0, user2: 0, draws: 0 };
+
+      return (
+        <div className="max-w-4xl mx-auto w-full p-5 md:p-8 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-subtle pb-4">
+            <div>
+              <p className="text-[11px] uppercase tracking-widest text-faint">Games</p>
+              <h2 className="font-serif-heading text-2xl font-normal mt-0.5">Chess</h2>
+            </div>
+            <div className="flex items-center gap-2 text-xs surface-secondary border border-subtle px-3 py-1.5 rounded">
+              <span>{roomState.user1?.name}: <strong>{score.user1}</strong></span>
+              <span className="text-faint">/</span>
+              <span>{roomState.user2?.name}: <strong>{score.user2}</strong></span>
+              <span className="text-faint">/</span>
+              <span>Draws: <strong>{score.draws}</strong></span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-7 flex flex-col items-center">
+              <div className="w-full max-w-[420px] aspect-square border border-subtle rounded overflow-hidden grid grid-cols-8 grid-rows-8">
+                {rows.map((rk) =>
+                  cols.map((fl) => {
+                    const sq = `${fl}${rk}`;
+                    const fIdx = files.indexOf(fl);
+                    const rIdx = ranks.indexOf(rk);
+                    const light = (fIdx + rIdx) % 2 === 0;
+                    const piece = matrix[rIdx][fIdx];
+                    const isSel = selected === sq;
+                    const isLegal = legalMoves.includes(sq);
+                    const isLast = chessObj.lastMove?.from === sq || chessObj.lastMove?.to === sq;
+
+                    return (
+                      <button
+                        key={sq}
+                        type="button"
+                        onClick={() => onSquarePress(sq)}
+                        className={`relative flex items-center justify-center ${light ? 'board-light' : 'board-dark'}`}
+                        style={{
+                          outline: isSel ? '2px solid var(--accent)' : 'none',
+                          outlineOffset: '-2px',
+                          backgroundColor: isLast ? 'rgba(200, 90, 50, 0.28)' : undefined
+                        }}
+                      >
+                        {piece && (
+                          <span
+                            style={{
+                              color: piece.color === 'w' ? '#FAF6F0' : '#231D1A',
+                              textShadow: piece.color === 'w'
+                                ? '0 1px 0 #231D1A, 0 -1px 0 #231D1A, 1px 0 0 #231D1A, -1px 0 0 #231D1A'
+                                : 'none',
+                              fontSize: 'clamp(22px, 5vw, 34px)',
+                              lineHeight: 1
+                            }}
+                          >
+                            {glyphs[piece.type]}
+                          </span>
+                        )}
+                        {isLegal && (
+                          <span
+                            className={`absolute rounded-full ${piece ? 'w-7 h-7 border-2' : 'w-2.5 h-2.5'}`}
+                            style={{
+                              borderColor: 'var(--accent)',
+                              backgroundColor: piece ? 'transparent' : 'var(--accent)',
+                              opacity: 0.75
+                            }}
+                          />
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              {promoPending && (
+                <div className="mt-3 flex items-center gap-2 surface-elevated border border-subtle p-2 rounded text-xs">
+                  <span>Promote to:</span>
+                  {['q', 'r', 'b', 'n'].map((pt) => (
+                    <button
+                      key={pt}
+                      type="button"
+                      onClick={() => commitMove(promoPending.from, promoPending.to, pt)}
+                      className="px-2.5 py-1 rounded surface-secondary uppercase font-medium"
+                    >
+                      {pt}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-5 surface-elevated border border-subtle rounded-md p-4 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-xs text-faint block">Match Status</span>
+                  <span className="text-sm font-medium">
+                    {chessObj.status === 'active'
+                      ? isMyTurn ? `Your turn (${mySide === 'w' ? 'White' : 'Black'})` : `${roomState[partnerId]?.name}’s turn`
+                      : chessObj.status === 'checkmate'
+                      ? `Checkmate — ${roomState[chessObj.winner]?.name} won`
+                      : chessObj.status === 'resigned'
+                      ? `Resigned — ${roomState[chessObj.winner]?.name} won`
+                      : `Draw (${chessObj.status})`}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFlipped(!flipped)}
+                  className="p-2 rounded border border-subtle surface-secondary text-sub hover:text-main"
+                  title="Flip board"
+                >
+                  <SvgIcon name="flip" size={16} />
+                </button>
+              </div>
+
+              <div className="text-xs text-sub space-y-1">
+                <div>Captured by White: {(chessObj.capturedByWhite || []).map((t) => glyphs[t]).join(' ') || '—'}</div>
+                <div>Captured by Black: {(chessObj.capturedByBlack || []).map((t) => glyphs[t]).join(' ') || '—'}</div>
+              </div>
+
+              <div>
+                <span className="text-xs text-faint block mb-1">Move List</span>
+                <div className="h-32 overflow-y-auto surface-primary border border-subtle rounded p-2 text-xs font-mono grid grid-cols-2 gap-x-3 gap-y-1">
+                  {(chessObj.history || []).length === 0 ? (
+                    <span className="text-faint col-span-2 font-sans">No moves yet</span>
+                  ) : (
+                    (chessObj.history || []).map((san, i) => (
+                      <div key={i} className="text-sub">
+                        {i % 2 === 0 ? `${Math.floor(i / 2) + 1}. ` : ''}{san}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-subtle">
+                {chessObj.status === 'active' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={requestTakeback}
+                      className="flex-1 py-1.5 px-2.5 rounded border border-subtle surface-secondary text-xs"
+                    >
+                      Takeback
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        commitRoomState((prev) => ({
+                          ...prev,
+                          chessScore: {
+                            ...(prev.chessScore || { user1: 0, user2: 0, draws: 0 }),
+                            draws: ((prev.chessScore || {}).draws || 0) + 1
+                          },
+                          chess: { ...prev.chess, status: 'draw' }
+                        }));
+                        appendMessage({ type: 'chess', text: 'Agreed to a draw.' });
+                      }}
+                      className="flex-1 py-1.5 px-2.5 rounded border border-subtle surface-secondary text-xs"
+                    >
+                      Draw
+                    </button>
+                    <button
+                      type="button"
+                      onClick={resignMatch}
+                      className="flex-1 py-1.5 px-2.5 rounded border border-subtle surface-secondary text-xs text-red-600"
+                    >
+                      Resign
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={startNewMatch}
+                    className="w-full py-2 rounded text-xs font-medium text-white"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  >
+                    New Chess Game
+                  </button>
+                )}
+              </div>
+
+              {(roomState.finishedGames || []).length > 0 && (
+                <div className="pt-2 border-t border-subtle space-y-1">
+                  <span className="text-[11px] text-faint block">Past Matches</span>
+                  {roomState.finishedGames.slice(0, 4).map((g) => (
+                    <div key={g.id} className="text-xs text-sub flex justify-between">
+                      <span>{g.result}</span>
+                      <span>{g.date}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // OUR SONGS SCREEN
+    // =========================================================================
+    function SongsScreen({ roomState }) {
+      const songs = useMemo(
+        () => roomState.messages.filter((m) => m.type === 'spotify' && m.spotify).reverse(),
+        [roomState.messages]
+      );
+
+      return (
+        <div className="max-w-3xl mx-auto w-full p-5 md:p-8 space-y-5">
+          <div className="border-b border-subtle pb-4">
+            <p className="text-[11px] uppercase tracking-widest text-faint">Shared Music</p>
+            <h2 className="font-serif-heading text-2xl font-normal mt-0.5">Our Songs</h2>
+          </div>
+
+          {songs.length === 0 ? (
+            <div className="surface-elevated border border-subtle rounded-md p-10 text-center space-y-1.5">
+              <p className="font-serif-heading text-base">No songs shared yet</p>
+              <p className="text-xs text-sub">Paste any open.spotify.com link in Chat to collect it here.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {songs.map((m) => (
+                <div key={m.id} className="surface-elevated border border-subtle rounded-md p-3 space-y-2">
+                  <iframe
+                    src={`https://open.spotify.com/embed/${m.spotify.kind}/${m.spotify.id}?utm_source=generator&theme=0`}
+                    width="100%"
+                    height="80"
+                    frameBorder="0"
+                    allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                    loading="lazy"
+                    className="rounded"
+                    title="Song Embed"
+                  />
+                  <div className="flex justify-between text-[11px] text-sub px-0.5">
+                    <span>From {roomState[m.senderId]?.name}</span>
+                    <span>{formatDayLabel(getDayKey(m.createdAt))}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // GALLERY SCREEN (30-DAY AUTO-DELETE COUNTDOWN)
+    // =========================================================================
+    function GalleryScreen({ roomState }) {
+      const items = useMemo(() => {
+        const list = [];
+        for (const m of roomState.messages) {
+          if (m.type === 'photo' && m.photoMode === 'keep' && m.imageData) {
+            const rem = daysLeft30(m.createdAt);
+            if (rem > 0) {
+              list.push({ id: m.id, src: m.imageData, who: roomState[m.senderId]?.name, ts: m.createdAt, rem, source: 'Chat' });
+            }
+          }
+        }
+        Object.entries(roomState.potd || {}).forEach(([dk, day]) => {
+          ['user1', 'user2'].forEach((uid) => {
+            if (day[uid]?.imageData) {
+              const rem = daysLeft30(day[uid].createdAt);
+              if (rem > 0) {
+                list.push({ id: `${dk}-${uid}`, src: day[uid].imageData, who: roomState[uid]?.name, ts: day[uid].createdAt, rem, source: 'Today' });
+              }
+            }
+          });
+        });
+        return list.sort((a, b) => b.ts - a.ts);
+      }, [roomState.messages, roomState.potd, roomState.user1?.name, roomState.user2?.name]);
+
+      return (
+        <div className="max-w-4xl mx-auto w-full p-5 md:p-8 space-y-5">
+          <div className="border-b border-subtle pb-4">
+            <p className="text-[11px] uppercase tracking-widest text-faint">30-Day Lifecycle</p>
+            <h2 className="font-serif-heading text-2xl font-normal mt-0.5">Gallery</h2>
+            <p className="text-xs text-sub mt-1">Kept photos remain for 30 days. Text and voice notes are kept.</p>
+          </div>
+
+          {items.length === 0 ? (
+            <div className="surface-elevated border border-subtle rounded-md p-10 text-center space-y-1.5">
+              <p className="font-serif-heading text-base">No active gallery photos</p>
+              <p className="text-xs text-sub">Photos sent with “Keep in chat” or posted in Today appear here.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              {items.map((it) => (
+                <div key={it.id} className="surface-elevated border border-subtle rounded-md overflow-hidden">
+                  <div className="relative aspect-square">
+                    <img src={it.src} alt="Gallery item" className="w-full h-full object-cover" />
+                    <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-black/70 text-white text-[10px]">
+                      {it.rem}d left
+                    </span>
+                  </div>
+                  <div className="p-2.5 flex items-center justify-between text-[11px] text-sub">
+                    <span>{it.who} • {it.source}</span>
+                    <a href={it.src} download={`photo-${it.id}.jpg`} className="hover:text-main">
+                      <SvgIcon name="download" size={14} />
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // STREAK & WEEKLY RECAP SCREEN
+    // =========================================================================
+    function StreakScreen({ roomState, activeUserId, partnerId, streakInfo, weeklyRecap, showRecap, setShowRecap, recapIndex, setRecapIndex }) {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = now.getMonth();
+      const daysCount = new Date(y, m + 1, 0).getDate();
+      const startOffset = new Date(y, m, 1).getDay();
+
+      const milestone = [365, 100, 30, 7].find((n) => streakInfo.current >= n);
+
+      const cards = weeklyRecap ? [
+        {
+          step: '1 / 6',
+          title: `${weeklyRecap.u1Msgs + weeklyRecap.u2Msgs} messages this week`,
+          body: `${roomState.user1?.name}: ${weeklyRecap.u1Msgs} • ${roomState.user2?.name}: ${weeklyRecap.u2Msgs}. Busiest day: ${weeklyRecap.busiestDay} around ${weeklyRecap.busiestHour}.`
+        },
+        {
+          step: '2 / 6',
+          title: `${weeklyRecap.photos} photos & ${weeklyRecap.potdDays} Today days`,
+          body: 'Small moments shared between just the two of you.'
+        },
+        {
+          step: '3 / 6',
+          title: `${weeklyRecap.voiceMinutes} min of voice notes`,
+          body: 'Warmth carried in your own voices.'
+        },
+        {
+          step: '4 / 6',
+          title: `${weeklyRecap.songs} songs • Top sticker: ${weeklyRecap.topSticker}`,
+          body: 'Songs and little stickers that marked the week.'
+        },
+        {
+          step: '5 / 6',
+          title: `${weeklyRecap.toys} Thinking-of-You pulses`,
+          body: 'Quiet check-ins sent across the week.'
+        },
+        {
+          step: '6 / 6',
+          title: `${streakInfo.current}-day mutual streak`,
+          body: 'Steady, unhurried time together.'
+        }
+      ] : [];
+
+      return (
+        <div className="max-w-3xl mx-auto w-full p-5 md:p-8 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-subtle pb-4">
+            <div>
+              <p className="text-[11px] uppercase tracking-widest text-faint">Mutual Rhythm</p>
+              <h2 className="font-serif-heading text-2xl font-normal mt-0.5">Streak</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => { setRecapIndex(0); setShowRecap(true); }}
+              className="px-3.5 py-2 rounded text-xs font-medium text-white self-start sm:self-auto flex items-center gap-1.5"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              <SvgIcon name="sparkles" size={14} />
+              <span>Weekly Recap</span>
+            </button>
+          </div>
+
+          {streakInfo.atRisk && (
+            <div className="surface-elevated border border-subtle rounded-md p-3.5 text-xs text-sub">
+              Evening check-in: your {streakInfo.current}-day streak still needs both of you to message today.
+            </div>
+          )}
+
+          {milestone && (
+            <div className="surface-elevated border rounded-md p-3.5 text-xs" style={{ borderColor: 'var(--accent)' }}>
+              <strong>{milestone}-day milestone</strong> — celebrating {milestone} days of showing up together.
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="surface-elevated border border-subtle rounded-md p-4">
+              <span className="text-xs text-faint block">Current</span>
+              <span className="font-serif-heading text-2xl sm:text-3xl mt-1 block">{streakInfo.current}d</span>
+            </div>
+            <div className="surface-elevated border border-subtle rounded-md p-4">
+              <span className="text-xs text-faint block">Longest</span>
+              <span className="font-serif-heading text-2xl sm:text-3xl mt-1 block">{streakInfo.longest}d</span>
+            </div>
+            <div className="surface-elevated border border-subtle rounded-md p-4">
+              <span className="text-xs text-faint block">Freezes</span>
+              <span className="font-serif-heading text-2xl sm:text-3xl mt-1 block">{streakInfo.freezes}</span>
+            </div>
+          </div>
+
+          <div className="surface-elevated border border-subtle rounded-md p-4 text-xs text-sub">
+            Today’s status:{' '}
+            {streakInfo.meToday && streakInfo.partnerToday
+              ? 'Both of you sent today.'
+              : streakInfo.meToday
+              ? `You sent today • waiting for ${roomState[partnerId]?.name}`
+              : 'You haven’t sent today yet.'}
+          </div>
+
+          <div className="surface-elevated border border-subtle rounded-md p-4">
+            <h3 className="font-serif-heading text-base mb-3">
+              {now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+            </h3>
+            <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] text-faint mb-1.5">
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <div key={d}>{d}</div>)}
+            </div>
+            <div className="grid grid-cols-7 gap-1.5 text-center text-xs">
+              {Array.from({ length: startOffset }).map((_, i) => <div key={`sp-${i}`} />)}
+              {Array.from({ length: daysCount }, (_, i) => {
+                const dayNum = i + 1;
+                const dk = `${y}-${String(m + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+                const hit = streakInfo.mutualDays.includes(dk);
+                return (
+                  <div
+                    key={dayNum}
+                    className={`py-2 rounded border ${hit ? 'text-white font-medium' : 'surface-primary border-subtle text-sub'}`}
+                    style={hit ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)' } : {}}
+                  >
+                    {dayNum}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {showRecap && cards.length > 0 && (
+            <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
+              <div className="surface-elevated border border-subtle rounded-md max-w-md w-full p-6 space-y-5 animate-gentle-fade">
+                <div className="flex items-center justify-between text-xs text-faint">
+                  <span>Weekly Recap • {cards[recapIndex].step}</span>
+                  <button type="button" onClick={() => setShowRecap(false)} className="text-sub"><SvgIcon name="x" size={18} /></button>
+                </div>
+                <div className="py-6 space-y-2.5">
+                  <h3 className="font-serif-heading text-2xl font-normal">{cards[recapIndex].title}</h3>
+                  <p className="text-sm text-sub leading-relaxed">{cards[recapIndex].body}</p>
+                </div>
+                <div className="flex justify-between pt-3 border-t border-subtle">
+                  <button
+                    type="button"
+                    disabled={recapIndex === 0}
+                    onClick={() => setRecapIndex((i) => Math.max(0, i - 1))}
+                    className="px-3 py-1.5 rounded text-xs surface-secondary disabled:opacity-40"
+                  >
+                    Back
+                  </button>
+                  {recapIndex < cards.length - 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => setRecapIndex((i) => i + 1)}
+                      className="px-4 py-1.5 rounded text-xs text-white font-medium"
+                      style={{ backgroundColor: 'var(--accent)' }}
+                    >
+                      Next
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowRecap(false)}
+                      className="px-4 py-1.5 rounded text-xs text-white font-medium"
+                      style={{ backgroundColor: 'var(--accent)' }}
+                    >
+                      Close
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // SETTINGS SCREEN (PER-USER)
+    // =========================================================================
+    function SettingsScreen({ roomState, activeUserId, userSettings, commitRoomState, notify, onLogoutRoom }) {
+      const profile = roomState[activeUserId];
+      const [nameInput, setNameInput] = useState(profile?.name || '');
+      const [statusInput, setStatusInput] = useState(profile?.status || '');
+      const [stickerTitle, setStickerTitle] = useState('');
+
+      useEffect(() => {
+        setNameInput(profile?.name || '');
+        setStatusInput(profile?.status || '');
+      }, [activeUserId, profile?.name, profile?.status]);
+
+      const setPref = (key, val) => {
+        commitRoomState((prev) => ({
+          ...prev,
+          [activeUserId]: {
+            ...prev[activeUserId],
+            settings: { ...DEFAULT_SETTINGS, ...(prev[activeUserId]?.settings || {}), [key]: val }
+          }
+        }));
+      };
+
+      const saveProfile = () => {
+        commitRoomState((prev) => ({
+          ...prev,
+          [activeUserId]: {
+            ...prev[activeUserId],
+            name: nameInput.trim() || prev[activeUserId].name,
+            status: statusInput.trim()
+          }
+        }));
+        notify('Saved profile');
+      };
+
+      const uploadAvatar = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const img = await compressImage(file, 240, 0.75);
+        commitRoomState((prev) => ({
+          ...prev,
+          [activeUserId]: { ...prev[activeUserId], avatar: img }
+        }));
+        notify('Photo updated');
+      };
+
+      const uploadBgPhoto = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const img = await compressImage(file, 900, 0.7);
+        commitRoomState((prev) => ({
+          ...prev,
+          [activeUserId]: {
+            ...prev[activeUserId],
+            settings: { ...DEFAULT_SETTINGS, ...(prev[activeUserId]?.settings || {}), chatBg: 'custom', customBgImage: img }
+          }
+        }));
+        notify('Wallpaper updated');
+      };
+
+      const uploadCustomSticker = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const img = await compressImage(file, 200, 0.75);
+        const item = {
+          id: `st-${Date.now()}`,
+          label: stickerTitle.trim() || 'Sticker',
+          tags: ['custom'],
+          svg: `<img src="${img}" style="width:100%;height:100%;object-fit:contain;border-radius:8px;" />`
+        };
+        setPref('customStickers', [...(userSettings.customStickers || []), item]);
+        setStickerTitle('');
+        notify('Sticker uploaded');
+      };
+
+      const copyRoomCode = () => {
+        const el = document.createElement('textarea');
+        el.value = roomState.code;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+        notify(`Copied Room Code: ${roomState.code}`);
+      };
+
+      return (
+        <div className="max-w-2xl mx-auto w-full p-5 md:p-8 space-y-5">
+          <div className="border-b border-subtle pb-4">
+            <p className="text-[11px] uppercase tracking-widest text-faint">Settings</p>
+            <h2 className="font-serif-heading text-2xl font-normal mt-0.5">{profile?.name}’s Preferences</h2>
+          </div>
+
+          <div className="surface-elevated border border-subtle rounded-md p-4 flex items-center justify-between gap-3">
+            <div>
+              <span className="text-xs font-medium block">Room Code: {roomState.code}</span>
+              <span className="text-xs text-sub">Enter this code on your partner’s device to connect directly.</span>
+            </div>
+            <button
+              type="button"
+              onClick={copyRoomCode}
+              className="px-3 py-1.5 rounded border border-subtle surface-secondary text-xs flex items-center gap-1.5 shrink-0"
+            >
+              <SvgIcon name="copy" size={14} /> Copy Code
+            </button>
+          </div>
+
+          <div className="surface-elevated border border-subtle rounded-md p-4 space-y-3.5">
+            <h3 className="font-serif-heading text-base font-normal">Profile</h3>
+            <div className="flex items-center gap-3.5">
+              <ProfileAvatar profile={profile} size={48} />
+              <label className="px-3 py-1.5 rounded border border-subtle surface-secondary text-xs cursor-pointer">
+                Change Photo
+                <input type="file" accept="image/*" onChange={uploadAvatar} className="hidden" />
+              </label>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-sub mb-1">Name</label>
+                <input
+                  type="text"
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  className="w-full px-3 py-1.5 text-xs surface-primary border border-subtle rounded focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-sub mb-1">Status Line</label>
+                <input
+                  type="text"
+                  value={statusInput}
+                  onChange={(e) => setStatusInput(e.target.value)}
+                  className="w-full px-3 py-1.5 text-xs surface-primary border border-subtle rounded focus:outline-none"
+                />
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={saveProfile}
+              className="px-4 py-2 rounded text-xs font-medium text-white"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              Save Profile
+            </button>
+          </div>
+
+          <div className="surface-elevated border border-subtle rounded-md p-4 space-y-4">
+            <h3 className="font-serif-heading text-base font-normal">Look & Feel</h3>
+
+            <div>
+              <label className="block text-xs text-sub mb-1.5">Theme</label>
+              <div className="grid grid-cols-3 gap-2">
+                {['light', 'dark', 'auto'].map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setPref('theme', mode)}
+                    className={`py-1.5 rounded border text-xs capitalize ${
+                      userSettings.theme === mode ? 'text-white font-medium' : 'surface-primary border-subtle'
+                    }`}
+                    style={userSettings.theme === mode ? { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)' } : {}}
+                  >
+                    {mode}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs text-sub mb-1.5">Accent Color</label>
+              <div className="flex flex-wrap items-center gap-2">
+                {ACCENT_PRESETS.map((p) => (
+                  <button
+                    key={p.hex}
+                    type="button"
+                    onClick={() => setPref('accent', p.hex)}
+                    className="w-7 h-7 rounded-full border-2"
+                    style={{
+                      backgroundColor: p.hex,
+                      borderColor: userSettings.accent === p.hex ? 'var(--text-primary)' : 'transparent'
+                    }}
+                    title={p.name}
+                  />
+                ))}
+                <input
+                  type="color"
+                  value={userSettings.accent}
+                  onChange={(e) => setPref('accent', e.target.value)}
+                  className="w-7 h-7 rounded cursor-pointer border border-subtle"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs text-sub mb-1.5">Font Pairing</label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {FONT_PAIRINGS.map((fp) => (
+                  <button
+                    key={fp.id}
+                    type="button"
+                    onClick={() => setPref('fontPairing', fp.id)}
+                    className={`p-2 rounded border text-left text-xs ${
+                      userSettings.fontPairing === fp.id ? 'surface-secondary font-medium' : 'surface-primary border-subtle'
+                    }`}
+                    style={userSettings.fontPairing === fp.id ? { borderColor: 'var(--accent)' } : {}}
+                  >
+                    <span className="block text-sm" style={{ fontFamily: fp.serif }}>Aa Bb</span>
+                    <span className="text-[11px] text-sub">{fp.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-sub mb-1.5">Bubble Style</label>
+                <div className="grid grid-cols-3 gap-1">
+                  {['soft', 'sharp', 'outline'].map((b) => (
+                    <button
+                      key={b}
+                      type="button"
+                      onClick={() => setPref('bubbleStyle', b)}
+                      className={`py-1.5 rounded border text-[11px] capitalize ${
+                        userSettings.bubbleStyle === b ? 'surface-secondary font-medium' : 'surface-primary border-subtle'
+                      }`}
+                      style={userSettings.bubbleStyle === b ? { borderColor: 'var(--accent)' } : {}}
+                    >
+                      {b}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs text-sub mb-1.5">Text Size</label>
+                <div className="grid grid-cols-3 gap-1">
+                  {['sm', 'base', 'lg'].map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => setPref('fontSize', sz)}
+                      className={`py-1.5 rounded border text-[11px] uppercase ${
+                        userSettings.fontSize === sz ? 'surface-secondary font-medium' : 'surface-primary border-subtle'
+                      }`}
+                      style={userSettings.fontSize === sz ? { borderColor: 'var(--accent)' } : {}}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs text-sub mb-1.5">Chat Background</label>
+              <div className="flex flex-wrap gap-2">
+                {['solid', 'dots', 'grid', 'diagonal'].map((bg) => (
+                  <button
+                    key={bg}
+                    type="button"
+                    onClick={() => setPref('chatBg', bg)}
+                    className={`px-3 py-1.5 rounded border text-xs capitalize ${
+                      userSettings.chatBg === bg ? 'surface-secondary font-medium' : 'surface-primary border-subtle'
+                    }`}
+                    style={userSettings.chatBg === bg ? { borderColor: 'var(--accent)' } : {}}
+                  >
+                    {bg}
+                  </button>
+                ))}
+                <label className="px-3 py-1.5 rounded border border-subtle surface-primary text-xs cursor-pointer">
+                  Custom Photo
+                  <input type="file" accept="image/*" onChange={uploadBgPhoto} className="hidden" />
+                </label>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-subtle text-xs">
+              <label className="flex items-center justify-between surface-primary border border-subtle rounded px-3 py-2 cursor-pointer">
+                <span>Sounds</span>
+                <input
+                  type="checkbox"
+                  checked={!!userSettings.sounds}
+                  onChange={(e) => setPref('sounds', e.target.checked)}
+                />
+              </label>
+              <label className="flex items-center justify-between surface-primary border border-subtle rounded px-3 py-2 cursor-pointer">
+                <span>Alerts</span>
+                <input
+                  type="checkbox"
+                  checked={!!userSettings.notifications}
+                  onChange={(e) => setPref('notifications', e.target.checked)}
+                />
+              </label>
+              <div className="flex items-center justify-between surface-primary border border-subtle rounded px-3 py-2">
+                <span>Reminder</span>
+                <input
+                  type="time"
+                  value={userSettings.reminderTime || '20:30'}
+                  onChange={(e) => setPref('reminderTime', e.target.value)}
+                  className="bg-transparent text-xs focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="surface-elevated border border-subtle rounded-md p-4 space-y-2.5">
+            <h3 className="font-serif-heading text-base font-normal">Custom Sticker Upload</h3>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={stickerTitle}
+                onChange={(e) => setStickerTitle(e.target.value)}
+                placeholder="Sticker name..."
+                className="flex-1 px-3 py-1.5 text-xs surface-primary border border-subtle rounded focus:outline-none"
+              />
+              <label
+                className="px-3 py-1.5 rounded text-xs font-medium text-white cursor-pointer"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                Upload
+                <input type="file" accept="image/*" onChange={uploadCustomSticker} className="hidden" />
+              </label>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-xs text-sub pt-1">
+            <span>Shared Timezone: {roomState.timezone}</span>
+            <button type="button" onClick={onLogoutRoom} className="text-red-600 hover:underline">
+              Log Out of Room
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    function ProfileAvatar({ profile, size = 34 }) {
+      if (profile?.avatar) {
+        return (
+          <img
+            src={profile.avatar}
+            alt={profile.name}
+            style={{ width: size, height: size }}
+            className="rounded-full object-cover border border-subtle shrink-0"
+          />
+        );
+      }
+      return (
+        <div
+          style={{ width: size, height: size, backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+          className="rounded-full flex items-center justify-center font-serif-heading text-sm border border-subtle shrink-0"
+        >
+          {(profile?.name || '?')[0].toUpperCase()}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
